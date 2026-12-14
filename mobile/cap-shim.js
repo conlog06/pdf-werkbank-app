@@ -19,6 +19,8 @@
     await P.Share.share({ title: safe, files: [r.uri], dialogTitle: 'Speichern oder teilen' });
   }
   window.wbNativeSave = shareBlob;
+  // Tipp auf eine Lern-Erinnerung: Studium öffnen
+  try { if (P.LocalNotifications) P.LocalNotifications.addListener('localNotificationActionPerformed', ev => { const u = (ev && ev.notification && ev.notification.extra && ev.notification.extra.url) || 'library.html?view=uni'; location.href = u; }); } catch (e) { /* ohne Plugin */ }
   // Alle Downloads (<a download>) über „Teilen“ (Dateien, Drive, Mail …)
   document.addEventListener('click', async e => {
     const a = e.target && e.target.closest ? e.target.closest('a[download]') : null;

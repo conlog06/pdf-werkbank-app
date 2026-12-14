@@ -744,6 +744,14 @@ body:not(.present) #presNum{display:none}
 .stattbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .stattbl td{padding:6px 4px;border-bottom:1px solid var(--line)}
 .stattbl td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+/* 2.1: Kopfzeile auf schmalen Handys in einer Zeile */
+@media (max-width:480px){
+  .top{gap:4px;padding:6px 8px}
+  .top>.grow{flex:1 1 0;min-width:0}
+  .top .ibtn{width:38px;min-width:38px}
+  .top .grp{gap:2px}
+}
+@media (max-width:400px){ .top .brand{display:none} }
 </style>
 </head>
 <body>
@@ -878,11 +886,14 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="sepia" id="mSepia">Sepia-Lesefarbe</button>
         <button role="menuitem" data-act="night" id="mNight">Nachtmodus für Seiten</button>
         <button role="menuitem" data-act="pencil" id="mPencil">Nur Apple Pencil zeichnet</button>
+        <button role="menuitem" data-act="inkindex">Handschrift durchsuchbar …</button>
         <button role="menuitem" data-act="toolbar">Werkzeugleiste anpassen …</button>
         </div></div>
         <hr>
         <button role="menuitem" data-act="keys">Tastenkürzel und Gesten</button>
         <button role="menuitem" data-act="tour">Einführung</button>
+        <button role="menuitem" data-act="lang" class="notranslate">English interface (beta)</button>
+        <button role="menuitem" data-act="report">Problem melden …</button>
         <button role="menuitem" data-act="meta">Einstellungen …</button>
       </div>
     </div>
@@ -1140,6 +1151,7 @@ body:not(.present) #presNum{display:none}
 <script src="lib/pdf-lib.min.js"></script>
 <script src="js/decrypt.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sync.js"></script>
@@ -1151,6 +1163,7 @@ body:not(.present) #presNum{display:none}
 <script src="js/content-engine.js"></script>
 <script src="js/calc.js"></script>
 <script src="js/diag.js"></script>
+<script src="js/report.js"></script>
 <script src="js/palette.js"></script>
 <script src="js/photos.js"></script>
 <script src="js/vendor/qrcode.js"></script>
@@ -1170,6 +1183,7 @@ body:not(.present) #presNum{display:none}
 <script src="js/libchat.js"></script>
 <script src="js/anki.js"></script>
 <script src="js/ledger.js"></script>
+<script src="js/uni.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/app.js"></script>
 </body>

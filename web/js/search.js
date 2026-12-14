@@ -49,6 +49,7 @@
         for (const a of p.annots || []) {
           if (a.text && ['text', 'note', 'stamp', 'wm'].includes(a.t)) own.push({ n: i + 1, t: clean(a.text), k: a.t === 'note' ? 'Notiz' : 'Text' });
           if (a.comment) own.push({ n: i + 1, t: clean(a.comment), k: 'Kommentar' });
+          if (a.ink) own.push({ n: i + 1, t: clean(a.ink), k: 'Handschrift' });
         }
       });
     } else {

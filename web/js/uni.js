@@ -1,0 +1,222 @@
+/* PDF Werkbank – Studium (ab Version 2.1): Semester, Module mit ECTS/Note/Prüfung, Stundenplan (.ics) und Lern-Erinnerungen.
+ * Gespeichert auf dem Gerät (localStorage „pdfwb.uni“). Ohne Oberfläche; die steckt in library.js.
+ *   WBUni.data() / save(d) / onChange(f)
+ *   WBUni.importIcs(text) → { events, titles, exams }      Stundenplan-Datei lesen
+ *   WBUni.now(date?) → { ev, mod } | null                   welche Vorlesung läuft gerade (±15 Min.)
+ *   WBUni.week(monday) → Termine dieser Woche
+ *   WBUni.average(mods) → { grade, ects }                   ECTS-gewichteter Notenschnitt
+ *   WBUni.reminders.sync()                                  Benachrichtigungen planen (Android) bzw. zeigen (Web)
+ */
+(function (global) {
+  'use strict';
+  const KEY = 'pdfwb.uni', DAY = 864e5;
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* voll */ } };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const subs = [];
+  const blank = () => ({ v: 1, semesters: [], modules: [], events: [], cur: null, rem: { daily: false, time: '18:00', exams: true, lectures: false } });
+  let D = (() => { try { return Object.assign(blank(), JSON.parse(lsGet(KEY) || '{}')); } catch (e) { return blank(); } })();
+  function save(d) { if (d) D = d; lsSet(KEY, JSON.stringify(D)); subs.forEach(f => { try { f(D); } catch (e) { console.error(e); } }); try { reminders.sync(); } catch (e) { /* egal */ } }
+  global.addEventListener('storage', e => { if (e.key === KEY) { try { D = Object.assign(blank(), JSON.parse(e.newValue || '{}')); subs.forEach(f => f(D)); } catch (er) { /* egal */ } } });
+
+  /* ---------- Semester und Module ---------- */
+  function semesterFor(date = new Date()) {
+    // Deutsche Hochschulen: SoSe April–September, WiSe Oktober–März
+    const y = date.getFullYear(), m = date.getMonth();
+    if (m >= 3 && m <= 8) return { name: 'SoSe ' + y, start: +new Date(y, 3, 1), end: +new Date(y, 8, 30) };
+    const y0 = m >= 9 ? y : y - 1;
+    return { name: `WiSe ${y0}/${String(y0 + 1).slice(2)}`, start: +new Date(y0, 9, 1), end: +new Date(y0 + 1, 2, 31) };
+  }
+  function addSemester(s) { const x = { id: uid(), ...semesterFor(), ...s }; D.semesters.push(x); D.semesters.sort((a, b) => a.start - b.start); D.cur = x.id; save(); return x; }
+  function addModule(m) { const x = { id: uid(), sem: D.cur, name: 'Modul', ects: 5, grade: null, exam: null, room: '', folder: null, color: '#3b6cf6', ...m }; D.modules.push(x); save(); return x; }
+  function updModule(id, patch) { const m = D.modules.find(x => x.id === id); if (m) { Object.assign(m, patch); save(); } return m; }
+  function delModule(id) { D.modules = D.modules.filter(x => x.id !== id); D.events.forEach(e => { if (e.mod === id) e.mod = null; }); save(); }
+  /* deutsche Notenskala 1,0–5,0; bestanden bis 4,0. Nur benotete, bestandene Module zählen zum Schnitt */
+  const pGrade = v => { if (v == null || v === '') return null; const n = +String(v).replace(',', '.'); return isFinite(n) && n >= 1 && n <= 5 ? n : null; };
+  function average(mods) {
+    let w = 0, s = 0, ects = 0;
+    for (const m of mods) {
+      const g = pGrade(m.grade), e = +m.ects || 0;
+      if (g != null && g <= 4) { s += g * e; w += e; }
+      if (g != null && g <= 4 || m.passed) ects += e;
+    }
+    return { grade: w ? Math.floor(s / w * 10) / 10 : null, exact: w ? s / w : null, ects };
+  }
+  const norm = t => String(t || '').toLowerCase().replace(/(?<!\p{L})(vl|vorlesung|ü|übung|uebung|ue|tutorium|tut|seminar|praktikum|lab|labor|klausur|prüfung|pruefung|exam|lecture|tutorial|exercise)(?!\p{L})\.?/gu, ' ').replace(/[-–:|(),/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const isExam = t => /klausur|prüfung|pruefung|exam|test(at)?\b/i.test(t || '');
+  function moduleForTitle(title) {
+    const n = norm(title); if (!n) return null;
+    let best = null, bl = 0;
+    for (const m of D.modules) { const mn = norm(m.name); if (!mn) continue; if ((n.includes(mn) || mn.includes(n)) && mn.length > bl) { best = m; bl = mn.length; } }
+    return best;
+  }
+
+  /* ---------- iCalendar lesen (Stundenpläne von HISinOne, Stud.IP, Moodle, Outlook, Google) ---------- */
+  function unfold(t) { return String(t).replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, ''); }
+  const unesc = s => String(s || '').replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1').trim();
+  function pDate(v, params) {
+    const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(v || ''); if (!m) return null;
+    if (!m[4]) return { t: +new Date(+m[1], +m[2] - 1, +m[3]), allDay: true };
+    if (m[7]) return { t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) };
+    // TZID oder „floating“: als lokale Zeit lesen (Stundenpläne sind fast immer in Europe/Berlin = Gerätezeit)
+    return { t: +new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) };
+  }
+  const DOW = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+  function parseIcs(text) {
+    const out = [];
+    const blocks = unfold(text).split(/\nBEGIN:VEVENT\n?/i).slice(1);
+    for (const b of blocks) {
+      const body = b.split(/\nEND:VEVENT/i)[0], ev = { ex: [] };
+      for (const line of body.split('\n')) {
+        const i = line.indexOf(':'); if (i < 0) continue;
+        const [name, ...ps] = line.slice(0, i).split(';'), val = line.slice(i + 1), N = name.toUpperCase();
+        if (N === 'SUMMARY') ev.title = unesc(val);
+        else if (N === 'LOCATION') ev.room = unesc(val);
+        else if (N === 'DESCRIPTION') ev.desc = unesc(val).slice(0, 300);
+        else if (N === 'DTSTART') ev.s = pDate(val, ps);
+        else if (N === 'DTEND') ev.e = pDate(val, ps);
+        else if (N === 'RRULE') ev.rr = Object.fromEntries(val.split(';').map(x => x.split('=')));
+        else if (N === 'EXDATE') val.split(',').forEach(v => { const d = pDate(v, ps); if (d) ev.ex.push(new Date(d.t).toDateString()); });
+        else if (N === 'UID') ev.uid = val;
+        else if (N === 'RECURRENCE-ID') ev.rid = pDate(val, ps);
+        else if (N === 'STATUS') ev.status = val.toUpperCase();
+      }
+      if (!ev.s || ev.status === 'CANCELLED') continue;
+      if (!ev.e) ev.e = { t: ev.s.t + (ev.s.allDay ? DAY : 90 * 6e4) };
+      out.push(ev);
+    }
+    return out;
+  }
+  /* alle Einzeltermine eines Ereignisses (Wiederholung wöchentlich/täglich, bis UNTIL/COUNT, höchstens ein Jahr) */
+  function occurrences(ev, from, to) {
+    const dur = ev.e.t - ev.s.t, res = [], rr = ev.rr;
+    const push = t => { if (t + dur >= from && t <= to && !ev.ex.includes(new Date(t).toDateString())) res.push(t); };
+    if (!rr) { push(ev.s.t); return res; }
+    const freq = (rr.FREQ || '').toUpperCase(), iv = Math.max(1, +rr.INTERVAL || 1);
+    const until = rr.UNTIL ? (pDate(rr.UNTIL) || {}).t : ev.s.t + 366 * DAY, count = +rr.COUNT || 1e4;
+    const s0 = new Date(ev.s.t), days = rr.BYDAY ? rr.BYDAY.split(',').map(x => DOW[x.slice(-2)]).filter(x => x != null) : [s0.getDay()];
+    let n = 0;
+    if (freq === 'WEEKLY') {
+      const wk0 = new Date(s0); wk0.setDate(s0.getDate() - ((s0.getDay() + 6) % 7)); // Montag der ersten Woche
+      for (let w = 0; w < 60 && n < count; w += iv) {
+        for (const dw of days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))) {
+          const d = new Date(wk0); d.setDate(wk0.getDate() + w * 7 + ((dw + 6) % 7)); d.setHours(s0.getHours(), s0.getMinutes(), 0, 0);
+          if (+d < ev.s.t) continue; if (+d > until || n >= count) break;
+          n++; push(+d);
+        }
+        if (+wk0 + w * 7 * DAY > until) break;
+      }
+    } else if (freq === 'DAILY') {
+      for (let t = ev.s.t; t <= until && n < count && n < 400; n++) { push(t); const d = new Date(t); d.setDate(d.getDate() + iv); t = +d; }
+    } else push(ev.s.t);
+    return res;
+  }
+  /* Stundenplan übernehmen: Ersatz für vorhandene Termine aus derselben Datei, Zuordnung zu Modulen über den Titel */
+  function importIcs(text, { replace = true } = {}) {
+    const raw = parseIcs(text);
+    if (!raw.length) throw new Error('In der Datei stehen keine Termine.');
+    const overrides = new Map(); raw.filter(e => e.rid && e.uid).forEach(e => overrides.set(e.uid + '|' + new Date(e.rid.t).toDateString(), e));
+    const events = [], exams = [];
+    for (const e of raw.filter(x => !x.rid)) {
+      if (e.uid) for (const k of overrides.keys()) if (k.startsWith(e.uid + '|')) e.ex.push(k.split('|')[1]);
+      const ev = { id: uid(), title: e.title || 'Termin', room: e.room || '', s: e.s.t, e: e.e.t, allDay: !!e.s.allDay, rr: e.rr || null, ex: e.ex, src: 'ics', exam: isExam(e.title) };
+      events.push(ev); if (ev.exam) exams.push(ev);
+    }
+    for (const e of overrides.values()) events.push({ id: uid(), title: e.title || 'Termin', room: e.room || '', s: e.s.t, e: e.e.t, rr: null, ex: [], src: 'ics', exam: isExam(e.title) });
+    if (replace) D.events = D.events.filter(e => e.src !== 'ics');
+    events.forEach(ev => { const m = moduleForTitle(ev.title); ev.mod = m ? m.id : null; });
+    D.events.push(...events);
+    // Prüfungstermine an Module hängen
+    for (const ex of exams) { const m = moduleForTitle(ex.title); if (m && (!m.exam || m.exam < Date.now())) { m.exam = ex.s; if (ex.room) m.room = ex.room; } }
+    save();
+    const titles = [...new Map(events.filter(e => !e.exam && !e.allDay).map(e => [norm(e.title), e.title])).entries()].filter(([n]) => n).map(([n, t]) => ({ key: n, title: t, n: events.filter(e => norm(e.title) === n).length, mod: (moduleForTitle(t) || {}).id || null }));
+    return { events: events.length, titles, exams: exams.length };
+  }
+  function linkTitle(key, modId) { D.events.forEach(e => { if (norm(e.title) === key) e.mod = modId; }); save(); }
+  function list(from, to) {
+    const out = [];
+    for (const ev of D.events) for (const t of occurrences({ s: { t: ev.s }, e: { t: ev.e }, rr: ev.rr, ex: ev.ex || [] }, from, to)) out.push({ ...ev, at: t, end: t + (ev.e - ev.s), module: D.modules.find(m => m.id === ev.mod) || null });
+    return out.sort((a, b) => a.at - b.at);
+  }
+  function week(monday) { const m = new Date(monday); m.setHours(0, 0, 0, 0); return list(+m, +m + 7 * DAY - 1); }
+  /* läuft gerade eine Vorlesung (15 Min. vorher bis Ende)? */
+  function now(date = new Date()) {
+    const t = +date, l = list(t - 6 * 36e5, t + 36e5).filter(e => !e.allDay && e.at - 15 * 6e4 <= t && e.end >= t);
+    if (!l.length) return null;
+    const ev = l.find(e => e.module) || l[0];
+    return { ev, mod: ev.module };
+  }
+  function upcomingExams(days = 120) {
+    const t = Date.now(), m = D.modules.filter(x => x.exam && x.exam > t - DAY && x.exam < t + days * DAY).map(x => ({ mod: x, at: x.exam }));
+    const extra = list(t, t + days * DAY).filter(e => e.exam && !D.modules.some(x => x.exam === e.at)).map(e => ({ mod: e.module, at: e.at, title: e.title }));
+    return m.concat(extra).sort((a, b) => a.at - b.at);
+  }
+
+  /* ---------- Erinnerungen ----------
+   * Android-App: echte geplante Benachrichtigungen (Capacitor LocalNotifications), auch wenn die App zu ist.
+   * Web/Desktop: Benachrichtigung, solange die Werkbank offen ist (Timer) und beim nächsten Öffnen für Verpasstes. */
+  const LN = () => (global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.LocalNotifications) || null;
+  const plan = () => {
+    const out = [], t = Date.now(), r = D.rem || {};
+    if (r.daily) {
+      const [h, mi] = String(r.time || '18:00').split(':').map(Number);
+      for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); d.setHours(h, mi || 0, 0, 0); if (+d > t) out.push({ id: 1000 + i, at: +d, title: 'Zeit zum Lernen', body: dailyText() }); }
+    }
+    if (r.exams) upcomingExams(60).forEach((x, i) => {
+      const name = x.mod ? x.mod.name : x.title || 'Prüfung';
+      [[7, 'in einer Woche'], [1, 'morgen']].forEach(([d, l], k) => { const at = x.at - d * DAY; const dd = new Date(at); dd.setHours(9, 0, 0, 0); if (+dd > t) out.push({ id: 2000 + i * 2 + k, at: +dd, title: `Prüfung ${l}: ${name}`, body: new Date(x.at).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + (x.mod && x.mod.room ? ' · ' + x.mod.room : '') }); });
+    });
+    if (r.lectures) list(t, t + 7 * DAY).filter(e => !e.allDay && !e.exam).slice(0, 40).forEach((e, i) => { if (e.at - 10 * 6e4 > t) out.push({ id: 3000 + i, at: e.at - 10 * 6e4, title: `Gleich: ${e.title}`, body: [new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), e.room].filter(Boolean).join(' · ') }); });
+    return out.sort((a, b) => a.at - b.at);
+  };
+  function dailyText() {
+    const ex = upcomingExams(30)[0];
+    if (ex) { const d = Math.ceil((ex.at - Date.now()) / DAY); return `Noch ${d} ${d === 1 ? 'Tag' : 'Tage'} bis ${ex.mod ? ex.mod.name : ex.title}. Fällige Karten wiederholen?`; }
+    return 'Fällige Lernkarten und Aufgaben warten in der Bibliothek.';
+  }
+  let timers = [];
+  const reminders = {
+    native: () => !!LN(),
+    supported: () => !!LN() || 'Notification' in global,
+    permission: async ask => {
+      if (LN()) { const p = ask ? await LN().requestPermissions() : await LN().checkPermissions(); return p.display === 'granted'; }
+      if (!('Notification' in global)) return false;
+      if (ask && Notification.permission === 'default') await Notification.requestPermission();
+      return Notification.permission === 'granted';
+    },
+    async sync() {
+      timers.forEach(clearTimeout); timers = [];
+      const items = plan();
+      if (LN()) {
+        try {
+          const pend = await LN().getPending(); if (pend.notifications.length) await LN().cancel({ notifications: pend.notifications.filter(n => n.id >= 1000 && n.id < 4000).map(n => ({ id: n.id })) });
+          if (items.length && await reminders.permission(false)) await LN().schedule({ notifications: items.slice(0, 60).map(n => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: { url: 'library.html?view=uni' } })) });
+        } catch (e) { console.warn('Erinnerungen', e); }
+        return items.length;
+      }
+      if (!('Notification' in global) || Notification.permission !== 'granted') return 0;
+      for (const n of items.filter(x => x.at - Date.now() < 2 * DAY)) timers.push(setTimeout(() => show(n), Math.max(0, n.at - Date.now())));
+      // verpasst, während die Werkbank zu war (nur Prüfungen, höchstens einmal)
+      const seen = (() => { try { return JSON.parse(lsGet('pdfwb.uni.seen') || '{}'); } catch (e) { return {}; } })();
+      if ((D.rem || {}).exams) upcomingExams(8).forEach(x => { const k = (x.mod ? x.mod.id : x.title) + x.at, d = Math.ceil((x.at - Date.now()) / DAY); if (d <= 7 && d >= 0 && !seen[k]) { seen[k] = 1; show({ title: `Prüfung in ${d} ${d === 1 ? 'Tag' : 'Tagen'}: ${x.mod ? x.mod.name : x.title}`, body: new Date(x.at).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }); } });
+      lsSet('pdfwb.uni.seen', JSON.stringify(seen));
+      return items.length;
+    },
+    plan,
+    async test() { const n = { title: 'PDF Werkbank', body: 'So sehen deine Lern-Erinnerungen aus.' }; if (LN()) await LN().schedule({ notifications: [{ id: 3999, ...n, schedule: { at: new Date(Date.now() + 1500) } }] }); else show(n); },
+  };
+  async function show(n) {
+    try {
+      const reg = global.navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) await reg.showNotification(n.title, { body: n.body, tag: 'pdfwb-' + (n.id || 'x'), icon: 'icons/icon-192.png', data: { url: 'library.html?view=uni' } });
+      else { const x = new Notification(n.title, { body: n.body, tag: 'pdfwb-' + (n.id || 'x') }); x.onclick = () => { global.focus(); x.close(); }; }
+    } catch (e) { console.warn('Benachrichtigung', e); }
+  }
+
+  global.WBUni = {
+    data: () => D, save, onChange: f => subs.push(f), semesterFor, addSemester, addModule, updModule, delModule,
+    average, pGrade, parseIcs, importIcs, linkTitle, list, week, now, upcomingExams, moduleForTitle, norm, reminders,
+    current: () => D.semesters.find(s => s.id === D.cur) || null,
+  };
+  if (global.document) setTimeout(() => reminders.sync(), 2500);
+})(window);

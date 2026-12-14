@@ -13,7 +13,7 @@ Unter **[Releases](https://github.com/conlog06/pdf-werkbank-app/releases/latest)
 | Mac mit Intel | `PDF-Werkbank-<version>-mac-x64.dmg` |
 | Android 8+ | `PDF-Werkbank-<version>-Android.apk` |
 
-**Erster Start:** Die App ist (noch) nicht von Microsoft bzw. Apple signiert.
+**Erster Start:** Die App ist (noch) nicht von Microsoft bzw. Apple signiert (vorbereitet, siehe [Installer signieren](#installer-signieren)).
 - *Windows:* Bei „Der Computer wurde durch Windows geschützt“ auf **Weitere Informationen → Trotzdem ausführen**.
 - *Android:* APK auf dem Handy öffnen und „Installation aus dieser Quelle erlauben“ bestätigen. Speichern und Exportieren laufen über „Teilen“ (Dateien, Drive, Mail). Updates: neue APK aus dem Release installieren.
 - *macOS:* App in den Programme-Ordner ziehen, dann **Rechtsklick → Öffnen → Öffnen**. Bei neueren macOS-Versionen: *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*.
@@ -39,6 +39,30 @@ Der Abgleich nutzt ein kostenloses [Supabase](https://supabase.com)-Projekt. Die
 ## Google Drive einrichten
 
 Schritte im [README der Webversion](https://github.com/conlog06/pdf-werkbank#google-drive-automatisches-backup). Für die App zusätzlich den Clientschlüssel des Desktop-Clients hier im Repo unter *Settings → Secrets and variables → Actions → New repository secret* als **`GOOGLE_DESKTOP_SECRET`** speichern. Der Build setzt ihn ein.
+
+## Rechnungen per E-Mail (SMTP)
+
+Ab 2.1 verschickt die App Rechnungen und Angebote direkt (Bibliothek › Rechnungen › Senden). Postausgang einmal einrichten: Server, Port (587 mit STARTTLS oder 465 mit SSL), Benutzer, Passwort. Bei Gmail, GMX, WEB.DE und Outlook ein **App-Passwort** verwenden. Die Zugangsdaten liegen verschlüsselt im Schlüsselbund bzw. in der Windows-Anmeldeverwaltung (`smtp.bin`, Electron `safeStorage`). Auf Wunsch geht eine Kopie per BCC an dich.
+
+## Installer signieren
+
+Ohne Signatur warnen Windows (SmartScreen) und macOS (Gatekeeper) beim ersten Start. Der Build ist vorbereitet: Sobald die passenden **Secrets** im Repo hinterlegt sind (*Settings → Secrets and variables → Actions*), signiert die CI automatisch. Ohne Secrets bleibt alles wie bisher. Die Logik steht in `scripts/builder-config.cjs`.
+
+**macOS – Apple Developer Program (99 $/Jahr, auch für Privatpersonen in Deutschland):** In Xcode bzw. auf developer.apple.com ein Zertifikat „Developer ID Application“ erstellen, als `.p12` exportieren und Base64-kodiert speichern (`base64 -i cert.p12 | pbcopy`).
+- `MAC_CSC_LINK` (Base64 der .p12), `MAC_CSC_KEY_PASSWORD`
+- Für die Notarisierung (sonst warnt macOS trotzdem): `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` (auf appleid.apple.com erzeugen), `APPLE_TEAM_ID`
+
+**Windows – Azure Artifact Signing (früher „Trusted Signing“):** der günstigste Weg ohne USB-Token, Basic-Tarif um 10 $ im Monat (Preis vor Abschluss auf der Azure-Preisseite prüfen). **Wichtig:** Laut Microsoft können Privatpersonen nur aus den USA und Kanada teilnehmen; in der EU geht es nur für eine **Organisation** (eingetragenes Unternehmen) mit Identitätsprüfung. Einrichtung: Azure-Konto → Artifact-Signing-Konto (Region z. B. Germany West Central) → Identitätsprüfung → Zertifikatsprofil „Public Trust“ → App-Registrierung mit Rolle „Artifact Signing Certificate Profile Signer“.
+- `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
+- `AZURE_SIGN_ENDPOINT` (z. B. `https://weu.codesigning.azure.net`), `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER` (Name genau wie im Zertifikat)
+
+**Windows – klassisches Zertifikat:** Wer noch eine `.pfx` hat: `WIN_CSC_LINK` (Base64) und `WIN_CSC_KEY_PASSWORD`. Neue OV-Zertifikate werden seit 2023 nur noch auf Hardware-Token oder in Cloud-HSMs ausgegeben (z. B. Certum „Open Source Code Signing“, auch für Privatpersonen); die lassen sich nicht ohne Weiteres in GitHub Actions nutzen und müssten lokal unter Windows signiert werden.
+
+Ohne Signatur sammelt SmartScreen mit der Zeit „Reputation“ – je mehr Downloads, desto seltener die Warnung.
+
+## Auf echten Geräten testen
+
+Die CI baut und prüft die Installer auf echten Windows- und Mac-Rechnern (Installation, Anmeldung als PDF-Programm). Vor einem Release zusätzlich von Hand: Doppelklick auf eine PDF, Speichern in dieselbe Datei, Update-Hinweis, Rechnung per SMTP, Android: Erinnerung bei geschlossener App, Teilen-Menü. Die vollständige Liste steht im [README der Webversion](https://github.com/conlog06/pdf-werkbank#testen-auf-echten-geräten).
 
 ## Entwickeln
 

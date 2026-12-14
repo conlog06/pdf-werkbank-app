@@ -347,6 +347,34 @@ ipcMain.handle('cloud-secret', wrap(({ name, value, set }) => {
   if (set) { if (value) all[name] = value; else delete all[name]; writeSecret('cloud.bin', all); return {}; }
   return { value: all[name] || '' };
 }));
+/* ---------- Rechnung per E-Mail (2.1): eigener Postausgang per SMTP, Zugangsdaten verschlüsselt ---------- */
+function smtpTransport(c) {
+  const nodemailer = require('nodemailer');
+  return nodemailer.createTransport({ host: c.host, port: +c.port || 587, secure: +c.port === 465, requireTLS: +c.port === 587, auth: c.user ? { user: c.user, pass: c.pass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 });
+}
+ipcMain.handle('mail', wrap(async a => {
+  const cur = readSecret('smtp.bin') || {};
+  if (a.op === 'config') return cur.host ? { host: cur.host, port: cur.port, user: cur.user, from: cur.from, bcc: cur.bcc !== false, hasPass: !!cur.pass } : {};
+  if (a.op === 'save') {
+    if (!a.host) { try { fs.unlinkSync(secretFile('smtp.bin')); } catch (e) { /* weg */ } return {}; }
+    writeSecret('smtp.bin', { host: String(a.host).trim(), port: +a.port || 587, user: a.user || '', pass: a.pass || cur.pass || '', from: a.from || a.user || '', bcc: a.bcc !== false });
+    return {};
+  }
+  if (a.op === 'test') { const c = { ...cur, ...a, pass: a.pass || cur.pass }; if (!c.host) throw new Error('Kein Server angegeben'); await smtpTransport(c).verify(); return {}; }
+  if (a.op === 'send') {
+    if (!cur.host) throw new Error('Kein Postausgang eingerichtet');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.to || '')) throw new Error('Ungültige E-Mail-Adresse');
+    const from = cur.from || cur.user;
+    const info = await smtpTransport(cur).sendMail({
+      from, to: a.to, subject: String(a.subject || '').slice(0, 300), text: String(a.text || ''),
+      bcc: cur.bcc !== false ? (/<([^>]+)>/.exec(from) || [null, from])[1] : undefined,
+      attachments: (a.attachments || []).slice(0, 5).map(x => ({ filename: x.filename, content: Buffer.from(x.bytes), contentType: x.type || 'application/pdf' })),
+    });
+    log('mail', 'gesendet an', a.to, info.messageId || '');
+    return { id: info.messageId || '' };
+  }
+  throw new Error('unbekannt');
+}));
 /* Ordner: nur Ordner, die der Nutzer gewählt oder als Vorschlag bestätigt hat */
 const home = () => app.getPath('home');
 function folderPresets() {

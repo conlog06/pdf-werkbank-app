@@ -106,7 +106,16 @@ svg.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .srow .t{flex:1;min-width:0}.srow small{display:block;color:var(--muted);font-size:12px}
 .ordiv{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--muted);font-size:12px}.ordiv::before,.ordiv::after{content:"";flex:1;height:1px;background:var(--line)}
 .oauthrow{display:flex;flex-direction:column;gap:8px}.btn.oauth{justify-content:center;width:100%}
-.dlg.xwide{width:min(920px,96vw);max-width:none}
+.dlg.wide.xwide,.dlg.xwide{width:min(920px,96vw);max-width:none}
+.ldtab tr.tot td{font-weight:600;background:var(--desk)}.txnotes{margin:8px 0;padding-left:18px}.txnotes li{margin:3px 0}
+.unibar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.unistrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--mc);border-radius:12px;background:var(--raise);font-size:13.5px}.unistrip>span{flex:1;min-width:200px}.unistrip .ico{width:18px;height:18px;color:var(--mc)}
+.unitab .in{height:30px;padding:3px 7px;font-size:13px;min-width:0;width:100%}.unitab .num{width:62px}.unitab td:first-child{display:flex;align-items:center;gap:6px;min-width:180px}.unitab input[type=datetime-local]{width:190px}.mdot{width:10px;height:10px;border-radius:50%;background:var(--mc);flex:none}
+.uniweek{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;overflow-x:auto}.uday{border:1px solid var(--line);border-radius:10px;padding:6px;min-height:120px;display:flex;flex-direction:column;gap:5px}.uday.today{border-color:var(--accent)}.udh{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.uev{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px;border:0;border-left:3px solid var(--mc);background:var(--desk);border-radius:6px;padding:5px 7px;font:12px/1.3 var(--f-ui);color:var(--ink);cursor:pointer}.uev:hover{filter:brightness(.97)}.uev b{font-size:11px;color:var(--muted)}.uev small{color:var(--muted)}.uev.exam{background:color-mix(in srgb,var(--danger) 12%,var(--desk))}.uempty{font-size:12px}
+.unimap{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}.unimap .fld{margin:6px 0}
+@media (max-width:600px){.uniweek{grid-template-columns:1fr}.uday{min-height:0}.unitab td:first-child{min-width:140px}}
+
 .ldtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 10px}.ldtiles div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.ldtiles b{display:block;font-size:16px}.ldtiles small{color:var(--muted)}.ldtiles .warn{border-color:var(--danger)}.ldtiles .warn b{color:var(--danger)}
 .ldtab{overflow:auto;max-height:50vh;border:1px solid var(--line);border-radius:10px}.ldtab table{width:100%;border-collapse:collapse;font-size:13px}.ldtab th{position:sticky;top:0;background:var(--desk);text-align:left;font-size:11px;color:var(--muted);padding:7px 8px}.ldtab td{padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap}.ldtab .r{text-align:right}
 .ldtab tr.paid td{color:var(--muted)}.ldtab .st{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--desk)}.ldtab .st.ok{color:#1a7f45}.ldtab .st.bad{color:#fff;background:var(--danger)}
@@ -409,6 +418,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/decrypt.js"></script>
 <script src="js/store.js"></script>
@@ -427,8 +437,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 <script src="js/batch.js"></script>
 <script src="js/libchat.js"></script>
 <script src="js/ledger.js"></script>
+<script src="js/uni.js"></script>
 <script src="js/search.js"></script>
 <script src="js/diag.js"></script>
+<script src="js/report.js"></script>
 <script src="js/photos.js"></script>
 <script src="js/wbfile.js"></script>
 <script src="js/vendor/qrcode.js"></script>

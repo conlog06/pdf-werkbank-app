@@ -6,17 +6,23 @@
   let list = [];
   try { list = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { list = []; }
   let last = '', lastT = 0;
+  const subs = [];
+  // Pfade und Dateinamen aus Meldungen entfernen (Berichte enthalten keine Dokumentnamen)
+  const scrub = s => String(s || '').replace(/(blob:|file:\/\/\/?)[^\s)'"]+/g, '$1…').replace(/[A-Za-z]:\\[^\s)'"]+/g, '…').replace(/\/(Users|home)\/[^\s)'"]+/g, '/…');
   function add(kind, msg, src) {
-    msg = String(msg || '').slice(0, 600);
+    msg = scrub(msg).slice(0, 600);
     if (!msg || /ResizeObserver loop|RenderingCancelled|AbortError/.test(msg)) return;
     const now = Date.now();
     if (msg === last && now - lastT < 3000) return; // keine Fehlerflut
     last = msg; lastT = now;
-    list.push({ t: now, k: kind, m: msg, s: String(src || '').slice(0, 200), p: location.pathname.split('/').pop() });
+    list.push({ t: now, k: kind, m: msg, s: scrub(src).slice(0, 200), p: location.pathname.split('/').pop() });
     if (list.length > 60) list = list.slice(-60);
     try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* voll */ }
     if (DESK && DESK.reportError) try { DESK.reportError(`${kind}: ${msg} ${src || ''}`); } catch (e) { /* egal */ }
+    if (kind !== 'Konsole') subs.forEach(f => { try { f(list[list.length - 1]); } catch (e) { /* egal */ } });
   }
+  const ce = console.error;
+  console.error = function (...a) { try { add('Konsole', a.map(x => (x && x.message) || (typeof x === 'string' ? x : String(x))).join(' ').slice(0, 400)); } catch (e) { /* egal */ } return ce.apply(console, a); };
   global.addEventListener('error', e => add('Fehler', e.message || (e.error && e.error.message), (e.filename || '') + ':' + (e.lineno || '')));
   global.addEventListener('unhandledrejection', e => { const r = e.reason; add('Promise', (r && (r.stack || r.message)) || r); });
   async function storage() {
@@ -48,5 +54,5 @@
     if (st && st.ratio > 0.85 && warn) warn(`Der Speicher für die Bibliothek ist zu ${Math.round(st.ratio * 100)} % voll (${mb(st.usage)} von ${mb(st.quota)}). Alte Dokumente im Papierkorb endgültig löschen oder in Drive sichern.`);
     return st;
   }
-  global.WBDiag = { report, clear, storage, checkSpace, count: () => list.length, mb };
+  global.WBDiag = { report, clear, storage, checkSpace, count: () => list.length, mb, list: () => list.slice(), onError: f => subs.push(f), add };
 })(window);

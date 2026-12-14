@@ -82,5 +82,106 @@
     const csv = '﻿' + [['Datum', 'Art', 'Beleg/Rechnung', 'Kunde/Händler', 'Kategorie', 'Betrag'], ...rows.map(r => [de(r.date), r.kind, r.no, r.who, r.cat, f2(r.amount)]), [], ['', '', '', '', 'Summe Einnahmen', f2(income)], ['', '', '', '', 'Summe Ausgaben', f2(-expense)], ['', '', '', '', 'Gewinn', f2(income - expense)]].map(r => r.map(q).join(';')).join('\r\n');
     return { rows, income, expense, profit: income - expense, byCat, csv };
   }
-  global.WBLedger = { add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
+
+  /* ---------- 2.1: Kunden, Angebote, wiederkehrende Rechnungen ---------- */
+  const store = key => ({
+    all: () => { try { return JSON.parse(lsGet(key) || '[]'); } catch (e) { return []; } },
+    put(list) { lsSet(key, JSON.stringify(list)); emit(); },
+  });
+  const CU = store('pdfwb.customers'), OF = store('pdfwb.offers'), RC = store('pdfwb.recurring');
+  const id = () => Math.random().toString(36).slice(2, 10);
+  const nameOf = to => String(to || '').split('\n')[0].trim();
+  const customers = {
+    list: () => CU.all().sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    get: cid => CU.all().find(c => c.id === cid) || null,
+    find: name => { const n = nameOf(name).toLowerCase(); return n ? CU.all().find(c => c.name.toLowerCase() === n) || null : null; },
+    save(c) { const l = CU.all(), i = l.findIndex(x => x.id === c.id); const x = { id: c.id || id(), name: nameOf(c.address) || c.name || 'Kunde', address: '', email: '', vatId: '', leitweg: '', formal: true, note: '', ...c }; x.name = nameOf(x.address) || x.name; if (i < 0) l.push(x); else l[i] = { ...l[i], ...x }; CU.put(l); return x; },
+    remove: cid => CU.put(CU.all().filter(c => c.id !== cid)),
+    /* Umsatz und offene Beträge je Kunde */
+    stats(cid) { const c = customers.get(cid); if (!c) return null; const inv = load().filter(i => i.cid === cid || (!i.cid && nameOf(i.to || i.customer).toLowerCase() === c.name.toLowerCase())); return { n: inv.length, total: inv.reduce((s, i) => s + (+i.total || 0), 0), open: inv.filter(i => !i.paid).reduce((s, i) => s + (+i.total || 0), 0) }; },
+  };
+  const offers = {
+    list: () => OF.all().sort((a, b) => (pDate(b.date) || 0) - (pDate(a.date) || 0)),
+    add(o) { const l = OF.all().filter(x => x.no !== o.no); l.push({ state: 'open', created: Date.now(), ...o }); OF.put(l); },
+    update(no, patch) { const l = OF.all(), i = l.findIndex(x => x.no === no); if (i >= 0) { l[i] = { ...l[i], ...patch }; OF.put(l); } },
+    remove: no => OF.put(OF.all().filter(x => x.no !== no)),
+  };
+  /* Wiederkehrend: Vorlage (Empfänger, Positionen …) + Rhythmus. due() liefert die fälligen. */
+  const STEP = { month: 1, quarter: 3, half: 6, year: 12 };
+  const STEP_L = { month: 'monatlich', quarter: 'vierteljährlich', half: 'halbjährlich', year: 'jährlich' };
+  const addMonths = (t, n) => { const d = new Date(t), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return +d; };
+  const recurring = {
+    list: () => RC.all().sort((a, b) => a.next - b.next),
+    save(r) { const l = RC.all(), i = l.findIndex(x => x.id === r.id); const x = { id: r.id || id(), every: 'month', next: Date.now(), on: true, ...r }; if (i < 0) l.push(x); else l[i] = x; RC.put(l); return x; },
+    remove: rid => RC.put(RC.all().filter(x => x.id !== rid)),
+    due: (now = Date.now()) => RC.all().filter(r => r.on && r.next <= now),
+    advance(rid) { const l = RC.all(), r = l.find(x => x.id === rid); if (!r) return; r.last = r.next; r.next = addMonths(r.next, STEP[r.every] || 1); r.count = (r.count || 0) + 1; RC.put(l); return r; },
+    /* Leistungszeitraum der fälligen Rechnung, z. B. „Dezember 2026“ oder „Q4 2026“ */
+    period(r, at = r.next) { const d = new Date(at), m = d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }); return r.every === 'month' ? m : r.every === 'quarter' ? `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}` : r.every === 'half' ? `${d.getMonth() < 6 ? '1.' : '2.'} Halbjahr ${d.getFullYear()}` : String(d.getFullYear()); },
+    STEP_L,
+  };
+
+  /* ---------- 2.1: Ausfüllhilfe Anlage EÜR ----------
+   * Ordnet Einnahmen und Belege den Kennzahlen der Anlage EÜR zu (Kennzahlen sind seit Jahren stabil, die Zeilennummern
+   * ändern sich; Stand Formular 2025). Nur eine Hilfe: Abschreibungen, Privatanteile, Kfz und Sonderfälle fehlen. */
+  const KZ = {
+    111: 'Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer', 112: 'Umsatzsteuerpflichtige Betriebseinnahmen (netto)', 140: 'Vereinnahmte Umsatzsteuer',
+    159: 'Summe Betriebseinnahmen', 110: 'Bezogene Fremdleistungen', 132: 'Geringwertige Wirtschaftsgüter (GWG)', 150: 'Miete/Pacht für Geschäftsräume',
+    280: 'Aufwendungen für Telekommunikation', 221: 'Übernachtungs- und Reisenebenkosten', 281: 'Fortbildungskosten', 228: 'Laufende EDV-Kosten',
+    229: 'Arbeitsmittel (Büromaterial, Porto, Fachliteratur)', 224: 'Werbekosten', 175: 'Bewirtungsaufwendungen (abziehbar, 70 %)', 165: 'Bewirtungsaufwendungen (nicht abziehbar, 30 %)',
+    146: 'Sonstige tatsächliche Fahrtkosten', 183: 'Übrige unbeschränkt abziehbare Betriebsausgaben', 185: 'Gezahlte Vorsteuerbeträge', 199: 'Summe Betriebsausgaben',
+  };
+  const CAT_KZ = { 'Büromaterial': 229, 'Porto': 229, 'Hardware': 132, 'Software und Dienste': 228, 'Telefon und Internet': 280, 'Fahrtkosten': 146, 'Reisekosten': 221, 'Bewirtung': 175, 'Fortbildung und Bücher': 281, 'Werbung': 224, 'Miete und Nebenkosten': 150, 'Versicherung': 183, 'Lebensmittel und Drogerie': 183, 'Sonstiges': 183 };
+  function anlage(year, expenses = [], { klein = false, vat = 19 } = {}) {
+    const sum = {}, add = (kz, v) => { sum[kz] = (sum[kz] || 0) + v; }, notes = [];
+    let nInc = 0;
+    for (const inv of load()) {
+      if (!inv.paid || new Date(inv.paid).getFullYear() !== year) continue; nInc++;
+      const gross = +inv.total || 0;
+      if (klein || inv.klein) add(111, gross);
+      else { const tax = inv.tax != null ? +inv.tax : gross - gross / (1 + vat / 100); add(112, gross - tax); add(140, tax); }
+    }
+    let nExp = 0;
+    for (const e of expenses) {
+      const d = pDate(e.date); if (!d || d.getFullYear() !== year || e.total == null) continue; nExp++;
+      const gross = +e.total || 0, tax = klein ? 0 : (e.vat != null ? +e.vat : e.vatRate ? gross - gross / (1 + e.vatRate / 100) : 0), net = gross - tax;
+      let kz = CAT_KZ[e.cat] || 183;
+      if (e.cat === 'Hardware' && net > 800) notes.push(`${e.merchant || 'Hardware'} (${de(d)}, ${eur(net)} netto): über 800 € netto – muss über mehrere Jahre abgeschrieben werden (AfA), steht hier vorläufig bei GWG.`);
+      if (e.cat === 'Lebensmittel und Drogerie') notes.push(`${e.merchant || 'Beleg'} (${de(d)}): Lebensmittel/Drogerie sind meist privat – nur ansetzen, wenn betrieblich.`);
+      if (kz === 175) { add(175, net * 0.7); add(165, net * 0.3); if (tax) add(185, tax); continue; }
+      add(kz, net); if (tax) add(185, tax);
+    }
+    const r2 = n => Math.round(n * 100) / 100;
+    const incK = [111, 112, 140], expK = [110, 132, 150, 280, 221, 281, 228, 229, 224, 175, 146, 183, 185];
+    const income = incK.reduce((s, k) => s + (sum[k] || 0), 0), expense = expK.reduce((s, k) => s + (sum[k] || 0), 0);
+    const rows = [...incK.filter(k => sum[k]).map(k => ({ kz: k, label: KZ[k], amount: r2(sum[k]), part: 'Einnahmen' })), { kz: 159, label: KZ[159], amount: r2(income), part: 'Einnahmen', total: true },
+      ...expK.filter(k => sum[k]).map(k => ({ kz: k, label: KZ[k], amount: r2(sum[k]), part: 'Ausgaben' })), ...(sum[165] ? [{ kz: 165, label: KZ[165], amount: r2(sum[165]), part: 'Ausgaben', info: true }] : []), { kz: 199, label: KZ[199], amount: r2(expense), part: 'Ausgaben', total: true }];
+    if (!klein && nInc) notes.push('Umsatzsteuer-Vorauszahlungen und -Erstattungen beim Finanzamt (Kz 186 / 141) sind nicht erfasst – bitte aus den Umsatzsteuer-Voranmeldungen ergänzen.');
+    return { year, rows, income: r2(income), expense: r2(expense), profit: r2(income - expense), notes, nInc, nExp, klein };
+  }
+  async function anlagePdf(a) {
+    const { PDFDocument, StandardFonts, rgb } = global.PDFLib;
+    const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica), b = await d.embedFont(StandardFonts.HelveticaBold);
+    const W = 595.28, H = 841.89, L = 56, R = W - 56, ink = rgb(0.11, 0.13, 0.19), mute = rgb(0.42, 0.45, 0.52), line = rgb(0.85, 0.87, 0.9);
+    const safe = s => Array.from(String(s == null ? '' : s)).map(ch => { try { f.encodeText(ch); return ch; } catch (e) { return '?'; } }).join('');
+    let pg = d.addPage([W, H]), y = H - 64;
+    const T = (s, x, yy, size = 10, font = f, color = ink, al) => { const t = safe(s), w = font.widthOfTextAtSize(t, size); pg.drawText(t, { x: al === 'r' ? x - w : x, y: yy, size, font, color }); };
+    const wrap = (s, size, width) => { const out = []; let ln = ''; for (const w of safe(s).split(' ')) { const t = ln ? ln + ' ' + w : w; if (f.widthOfTextAtSize(t, size) > width && ln) { out.push(ln); ln = w; } else ln = t; } if (ln) out.push(ln); return out; };
+    const P = (global.WBTemplates && global.WBTemplates.profile()) || {};
+    T(`Ausfüllhilfe Anlage EÜR ${a.year}`, L, y, 17, b); y -= 18;
+    T([P.company || P.name, P.taxId && 'Steuernr. ' + P.taxId].filter(Boolean).join(' · ') || 'PDF Werkbank', L, y, 9.5, f, mute); y -= 26;
+    let part = '';
+    for (const r of a.rows) {
+      if (r.part !== part) { part = r.part; y -= 6; T(part === 'Einnahmen' ? 'Betriebseinnahmen' : 'Betriebsausgaben', L, y, 11.5, b); y -= 16; }
+      pg.drawLine({ start: { x: L, y: y + 13 }, end: { x: R, y: y + 13 }, thickness: 0.5, color: line });
+      T('Kz ' + r.kz, L, y, 10, r.total ? b : f, mute); T(r.label, L + 52, y, 10, r.total ? b : f, r.info ? mute : ink); T(eur(r.amount), R, y, 10, r.total ? b : f, ink, 'r'); y -= 18;
+    }
+    y -= 8; pg.drawLine({ start: { x: L, y: y + 13 }, end: { x: R, y: y + 13 }, thickness: 1, color: ink });
+    T(a.profit >= 0 ? 'Gewinn' : 'Verlust', L + 52, y, 11.5, b); T(eur(Math.abs(a.profit)), R, y, 11.5, b, ink, 'r'); y -= 30;
+    const hint = ['Hinweise'].concat(a.notes, ['Diese Übersicht ist eine Ausfüllhilfe, keine Steuerberatung. Sie enthält nur in der PDF Werkbank erfasste bezahlte Rechnungen und Belege. Abschreibungen (AfA), Privatanteile, Kfz-Kosten, Arbeitszimmer und Sachentnahmen fehlen. Zuordnung und Beträge bitte prüfen; die Kennzahlen entsprechen dem Formular 2025.']);
+    hint.forEach((h, i) => { if (y < 70) { pg = d.addPage([W, H]); y = H - 64; } if (!i) { T(h, L, y, 10.5, b); y -= 15; return; } for (const ln of wrap('• ' + h, 9, R - L)) { T(ln, L, y, 9, f, mute); y -= 12.5; } y -= 3; });
+    d.setTitle(`Ausfüllhilfe Anlage EÜR ${a.year}`); d.setCreator('PDF Werkbank');
+    return d.save();
+  }
+  global.WBLedger = { customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
 })(window);

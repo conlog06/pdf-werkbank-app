@@ -129,7 +129,7 @@
     notes.push(data.formal ? 'Vielen Dank für Ihren Auftrag!' : 'Vielen Dank!');
     for (const n of notes) for (const ln of wrap(f, n, 10, width)) { if (y < 35 * MM) newPage(false); T(pg, ln, left, y, 10, f, C.ink); y -= 14; }
     d.setTitle(`${title} ${data.no}`); d.setAuthor(sender);
-    return { bytes: await d.save(), name: `${title} ${data.no}${data.toName ? ' ' + data.toName : ''}`, total: net + tax };
+    return { bytes: await d.save(), name: `${title} ${data.no}${data.toName ? ' ' + data.toName : ''}`, total: net + tax, net, tax };
   }
 
   /* ---------- Lern- und Planungsvorlagen ---------- */
@@ -305,26 +305,49 @@
     });
   }
   /* Assistent für Rechnung und Angebot */
-  function assistant(kind) {
+  /* Rechnung/Angebot erzeugen (auch ohne Dialog, für wiederkehrende Rechnungen und „Angebot → Rechnung“) */
+  async function create(kind, data, { eOn = false } = {}) {
+    const inv = kind === 'invoice', p = data.profile;
+    const r = await invoicePdf(kind, data);
+    if (inv && eOn && global.WBEInvoice && global.WBPdfA) {
+      const E = global.WBEInvoice, xml = E.cii(data);
+      const z = await E.zugferd(r.bytes, xml, { title: `Rechnung ${data.no}`, author: p.company || p.name, subject: `Rechnung ${data.no} an ${data.toName}` });
+      r.bytes = z.bytes; r.einvoice = true; r.xml = xml;
+      if (data.leitweg) r.xrechnung = E.cii(data, { xrechnung: true });
+    }
+    const L = global.WBLedger, snap = { to: data.to, items: data.items, intro: data.intro, note: data.note, service: data.service, terms: data.terms, formal: data.formal, buyerEmail: data.buyerEmail || '', buyerVatId: data.buyerVatId || '', leitweg: data.leitweg || '', cid: data.cid || null, eOn };
+    const rec = { no: data.no, date: data.date, customer: data.toName, to: data.to, total: Math.round((r.total || 0) * 100) / 100, tax: Math.round((r.tax || 0) * 100) / 100, klein: !!p.kleinunternehmer, cid: data.cid || null, email: data.buyerEmail || '', formal: data.formal, data: snap };
+    if (L && inv) L.add({ ...rec, terms: data.terms, einvoice: !!r.einvoice, from: data.fromOffer || undefined });
+    if (L && !inv && L.offers) L.offers.add({ ...rec, valid: data.service });
+    r.meta = { kind, no: data.no, cid: data.cid || null, email: data.buyerEmail || '' };
+    return r;
+  }
+  /* Nächste Nummer ziehen und gleich vergeben (ohne Dialog) */
+  function takeNo(kind) { const N = nextNo(kind); N.commit(); return N.no; }
+  function assistant(kind, pre = {}) {
     return new Promise(resolve => {
       const P = profile(), N = nextNo(kind), inv = kind === 'invoice';
+      const L = global.WBLedger, CU = L && L.customers ? L.customers.list() : [];
       const missing = !P.name && !P.company;
       const prof = `<details ${missing ? 'open' : ''}><summary>Meine Daten${missing ? ' (einmal eintragen, wird gemerkt)' : ': ' + esc(P.company || P.name)}</summary><div class="row" style="margin-top:10px">${PROFILE_KEYS.map(([k, l]) => `<label class="f">${l}<input data-p="${k}" value="${esc(P[k] || '')}"></label>`).join('')}</div>
         <label class="chk"><input type="checkbox" data-p="kleinunternehmer" ${P.kleinunternehmer ? 'checked' : ''}> Kleinunternehmer nach § 19 UStG (keine Umsatzsteuer)</label>
         <div class="row" style="margin-top:8px"><label class="f">Umsatzsteuer %<input data-p="vat" value="${esc(P.vat)}" inputmode="decimal"></label><label class="f">USt-IdNr. (optional)<input data-p="vatId" value="${esc(P.vatId || '')}"></label></div></details>`;
       const item = (it = {}) => `<tr><td><textarea rows="1" data-i="desc" placeholder="Leistung, z. B. Webseite erstellen">${esc(it.desc || '')}</textarea></td><td><input data-i="qty" value="${esc(it.qty || '1')}" inputmode="decimal"></td><td><input data-i="unit" value="${esc(it.unit || '')}" placeholder="Std."></td><td><input data-i="price" value="${esc(it.price || '')}" inputmode="decimal" placeholder="0,00"></td><td><button class="ib" data-x="rm" title="Entfernen">×</button></td></tr>`;
       const back = modal(inv ? 'Rechnung erstellen' : 'Angebot erstellen', `${prof}
-        <div class="row"><label class="f">Empfänger (Name und Anschrift)<textarea data-k="to" rows="4" placeholder="Max Mustermann&#10;Musterstraße 1&#10;12345 Musterstadt"></textarea></label>
-        <div style="display:grid;gap:10px"><label class="f">${inv ? 'Rechnungsnummer' : 'Angebotsnummer'}<input data-k="no" value="${esc(N.no)}"></label><label class="f">Datum<input data-k="date" value="${today()}"></label><label class="f">${inv ? 'Leistungsdatum oder -zeitraum' : 'Gültig bis'}<input data-k="service" placeholder="${inv ? today() : ''}"></label></div></div>
-        <label class="f">Einleitung (optional)<input data-k="intro" placeholder="${inv ? 'Für meine Leistungen berechne ich Ihnen:' : 'Gern biete ich Ihnen an:'}"></label>
-        <h4>Positionen</h4><table><tbody>${item()}</tbody></table><button class="b" data-x="add">+ Position</button>
+        ${CU.length ? `<label class="f">Kunde aus dem Adressbuch<select data-c><option value="">– neu eingeben –</option>${CU.map(c => `<option value="${esc(c.id)}" ${pre.cid === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : ''}
+        <div class="row"><label class="f">Empfänger (Name und Anschrift)<textarea data-k="to" rows="4" placeholder="Max Mustermann&#10;Musterstraße 1&#10;12345 Musterstadt">${esc(pre.to || '')}</textarea></label>
+        <div style="display:grid;gap:10px"><label class="f">${inv ? 'Rechnungsnummer' : 'Angebotsnummer'}<input data-k="no" value="${esc(N.no)}"></label><label class="f">Datum<input data-k="date" value="${today()}"></label><label class="f">${inv ? 'Leistungsdatum oder -zeitraum' : 'Gültig bis'}<input data-k="service" value="${esc(pre.service || '')}" placeholder="${inv ? today() : ''}"></label></div></div>
+        <label class="f">E-Mail des Empfängers (für den Versand${inv ? ' und die E-Rechnung' : ''})<input data-k="buyerEmail" type="email" value="${esc(pre.buyerEmail || '')}" placeholder="rechnung@firma.de"></label>
+        <label class="f">Einleitung (optional)<input data-k="intro" value="${esc(pre.intro || '')}" placeholder="${inv ? 'Für meine Leistungen berechne ich Ihnen:' : 'Gern biete ich Ihnen an:'}"></label>
+        <h4>Positionen</h4><table><tbody>${(pre.items && pre.items.length ? pre.items : [{}]).map(item).join('')}</tbody></table><button class="b" data-x="add">+ Position</button>
         <div class="tot"><span>Summe</span><span data-sum>0,00 €</span></div>
-        <div class="row">${inv ? `<label class="f">Zahlungsziel (Tage)<input data-k="terms" value="${esc(P.terms)}" inputmode="numeric"></label>` : ''}<label class="f">Anrede<select data-k="formal"><option value="1">Sie</option><option value="">du</option></select></label></div>
-        <label class="f">Hinweis (optional)<textarea data-k="note" rows="2"></textarea></label>
+        <div class="row">${inv ? `<label class="f">Zahlungsziel (Tage)<input data-k="terms" value="${esc(P.terms)}" inputmode="numeric"></label>` : ''}<label class="f">Anrede<select data-k="formal"><option value="1">Sie</option><option value="" ${pre.formal === false ? 'selected' : ''}>du</option></select></label>${inv && L && L.recurring ? `<label class="f">Wiederholen<select data-k="every"><option value="">einmalig</option>${Object.entries(L.recurring.STEP_L).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>` : ''}</div>
+        ${L && L.customers ? `<label class="chk"><input type="checkbox" data-k="savecust" checked> Empfänger im Adressbuch speichern</label>` : ''}
+        <label class="f">Hinweis (optional)<textarea data-k="note" rows="2">${esc(pre.note || '')}</textarea></label>
         ${inv && global.WBEInvoice && global.WBPdfA ? `<details ${P.einv !== false ? 'open' : ''}><summary>E-Rechnung</summary>
           <label class="chk" style="margin-top:8px"><input type="checkbox" data-e="on" ${P.einv !== false ? 'checked' : ''}> Als E-Rechnung erstellen (ZUGFeRD 2 / EN 16931: PDF mit eingebetteten Rechnungsdaten)</label>
           <p style="margin:4px 0 8px;font-size:12px;color:var(--muted,#5f6878)">Firmen können die Rechnung damit automatisch einlesen. Zwischen Unternehmen wird sie ab 2027 bzw. 2028 schrittweise Pflicht; Kleinunternehmer dürfen weiter Papier- oder PDF-Rechnungen schicken.</p>
-          <div class="row"><label class="f">E-Mail des Empfängers<input data-k="buyerEmail" type="email" placeholder="rechnung@firma.de"></label><label class="f">USt-IdNr. des Empfängers (optional)<input data-k="buyerVatId" placeholder="DE123456789"></label><label class="f">Leitweg-ID (nur Behörden)<input data-k="leitweg" placeholder="z. B. 04011000-12345-34"></label></div>
+          <div class="row"><label class="f">USt-IdNr. des Empfängers (optional)<input data-k="buyerVatId" value="${esc(pre.buyerVatId || '')}" placeholder="DE123456789"></label><label class="f">Leitweg-ID (nur Behörden)<input data-k="leitweg" value="${esc(pre.leitweg || '')}" placeholder="z. B. 04011000-12345-34"></label></div>
           <p style="margin:0;font-size:12px;color:var(--muted,#5f6878)">Mit Leitweg-ID wird zusätzlich eine XRechnung (XML) für Behörden-Portale gespeichert.</p></details>` : ''}<p class="err"></p>`,
         `<button class="b" data-x="close">Abbrechen</button><button class="b p" data-x="go">${inv ? 'Rechnung erstellen' : 'Angebot erstellen'}</button>`);
       const $ = s => back.querySelector(s), $$ = s => [...back.querySelectorAll(s)];
@@ -332,6 +355,10 @@
       const items = () => $$('tbody tr').map(tr => Object.fromEntries([...tr.querySelectorAll('[data-i]')].map(i => [i.dataset.i, i.value]))).filter(it => it.desc.trim() || num(it.price));
       const total = () => { const p = readP(), net = items().reduce((s, it) => s + num(it.qty) * num(it.price), 0); $('[data-sum]').textContent = eur(p.kleinunternehmer ? net : net * (1 + num(p.vat) / 100)) + (p.kleinunternehmer ? '' : ' brutto'); };
       back.addEventListener('input', total); back.addEventListener('change', total);
+      // Kunde gewählt: Anschrift, E-Mail, USt-IdNr., Leitweg-ID und Anrede übernehmen
+      const csel = $('[data-c]');
+      if (csel) csel.addEventListener('change', () => { const c = L.customers.get(csel.value); if (!c) return; const set = (k, v) => { const el = $(`[data-k="${k}"]`); if (el && v != null) el.value = v; }; set('to', c.address || c.name); set('buyerEmail', c.email); set('buyerVatId', c.vatId); set('leitweg', c.leitweg); set('formal', c.formal === false ? '' : '1'); });
+      if (pre.terms > 0 && $('[data-k="terms"]')) $('[data-k="terms"]').value = pre.terms;
       const done = v => { back.remove(); resolve(v); };
       back.addEventListener('click', async e => {
         if (e.target === back) return;
@@ -351,19 +378,21 @@
           saveProfile({ ...p, terms: num(v('terms')) || p.terms, ...(inv ? { einv: eOn } : {}) });
           x.disabled = true; x.textContent = 'Wird erstellt …';
           try {
-            const data = { profile: p, to: v('to'), toName: v('to').split('\n')[0].trim().slice(0, 40), no: v('no').trim() || N.no, date: v('date'), service: v('service').trim(), intro: v('intro').trim(), items: its, terms: num(v('terms')), formal: !!v('formal'), note: v('note').trim(), ...eData };
-            const r = await invoicePdf(kind, data);
-            if (inv && eOn) {
-              const E = global.WBEInvoice, xml = E.cii(data);
-              const z = await E.zugferd(r.bytes, xml, { title: `Rechnung ${data.no}`, author: p.company || p.name, subject: `Rechnung ${data.no} an ${data.toName}` });
-              r.bytes = z.bytes; r.einvoice = true; r.xml = xml;
-              if (data.leitweg) {
-                const blob = new Blob([E.cii(data, { xrechnung: true })], { type: 'application/xml' }), a = document.createElement('a');
-                a.href = URL.createObjectURL(blob); a.download = `XRechnung ${data.no}.xml`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-              }
+            let cid = csel && csel.value ? csel.value : pre.cid || null;
+            if ($('[data-k="savecust"]') && $('[data-k="savecust"]').checked && L && L.customers) {
+              const ex = (cid && L.customers.get(cid)) || L.customers.find(v('to'));
+              cid = L.customers.save({ ...(ex || {}), address: v('to').trim(), email: v('buyerEmail').trim() || (ex && ex.email) || '', vatId: v('buyerVatId').trim() || (ex && ex.vatId) || '', leitweg: v('leitweg').trim() || (ex && ex.leitweg) || '', formal: !!v('formal') }).id;
             }
+            const data = { profile: p, to: v('to'), toName: v('to').split('\n')[0].trim().slice(0, 40), no: v('no').trim() || N.no, date: v('date'), service: v('service').trim(), intro: v('intro').trim(), items: its, terms: num(v('terms')), formal: !!v('formal'), note: v('note').trim(), cid, fromOffer: pre.fromOffer, ...eData };
+            const r = await create(kind, data, { eOn });
+            if (r.xrechnung) { const blob = new Blob([r.xrechnung], { type: 'application/xml' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `XRechnung ${data.no}.xml`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
             if ((v('no').trim() || N.no) === N.no) N.commit();
-            if (inv && global.WBLedger) global.WBLedger.add({ no: data.no, date: data.date, terms: data.terms, customer: data.toName, to: data.to, total: Math.round((r.total || 0) * 100) / 100, formal: data.formal, einvoice: !!r.einvoice });
+            if (pre.fromOffer && L && L.offers) L.offers.update(pre.fromOffer, { state: 'accepted', invoice: data.no });
+            if (inv && v('every') && L && L.recurring) {
+              const d0 = (L.fmt.pDate(data.date) || new Date()), step = { month: 1, quarter: 3, half: 6, year: 12 }[v('every')];
+              const nx = new Date(d0); nx.setMonth(nx.getMonth() + step);
+              L.recurring.save({ every: v('every'), next: +nx, title: data.toName, data: { to: data.to, toName: data.toName, items: its, intro: data.intro, note: data.note, terms: data.terms, formal: data.formal, buyerEmail: data.buyerEmail, buyerVatId: data.buyerVatId, leitweg: data.leitweg, cid, eOn }, first: data.no });
+            }
             done(r);
           } catch (er) { x.disabled = false; x.textContent = 'Erneut versuchen'; err(er.message || String(er)); }
         }
@@ -372,5 +401,13 @@
       setTimeout(() => { const f = missing ? $('[data-p="name"]') : $('[data-k="to"]'); if (f) f.focus(); }, 50);
     });
   }
-  global.WBTemplates = { pick, assistant, build: (k, o = {}) => (k === 'invoice' || k === 'offer' ? null : BUILD[k](o)), invoicePdf, LIST, profile, saveProfile };
+  /* fällige wiederkehrende Rechnung ohne Dialog erstellen: neue Nummer, heutiges Datum, Leistungszeitraum */
+  async function fromRecurring(r) {
+    const L = global.WBLedger, p = profile(), d = r.data;
+    const data = { ...d, profile: p, no: takeNo('invoice'), date: today(), service: L.recurring.period(r), toName: d.toName || String(d.to || '').split('\n')[0].slice(0, 40) };
+    const res = await create('invoice', data, { eOn: !!d.eOn && p.einv !== false });
+    L.recurring.advance(r.id);
+    return res;
+  }
+  global.WBTemplates = { create, fromRecurring, takeNo, pick, assistant, build: (k, o = {}) => (k === 'invoice' || k === 'offer' ? null : BUILD[k](o)), invoicePdf, LIST, profile, saveProfile };
 })(window);

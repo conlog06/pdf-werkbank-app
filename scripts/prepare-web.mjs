@@ -46,7 +46,7 @@ for (const f of ['index.html', 'library.html']) {
   const p = path.join(OUT, f);
   fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/<script>\s*if \('serviceWorker'[\s\S]*?<\/script>\s*/, ''));
 }
-fs.appendFileSync(path.join(OUT, 'js/config.js'), `\nwindow.WB_CONFIG.ocr = { script: 'lib/ocr/tesseract.min.js', workerPath: 'lib/ocr/worker.min.js', corePath: 'lib/ocr/', langPath: 'lib/ocr/', localLangs: ['deu', 'eng'] };\nwindow.WB_CONFIG.forgeScript = 'lib/forge.min.js';\nwindow.WB_CONFIG.katexScript = 'lib/katex.min.js';\nwindow.WB_CONFIG.sqlBase = 'lib/sql/';\n`);
+fs.appendFileSync(path.join(OUT, 'js/config.js'), `\nwindow.WB_CONFIG.ocr = { script: 'lib/ocr/tesseract.min.js', workerPath: 'lib/ocr/worker.min.js', corePath: 'lib/ocr/', langPath: 'lib/ocr/', localLangs: ['deu', 'eng'] };\nwindow.WB_CONFIG.forgeScript = 'lib/forge.min.js';\nwindow.WB_CONFIG.katexScript = 'lib/katex.min.js';\nwindow.WB_CONFIG.sqlBase = 'lib/sql/';\nwindow.WB_CONFIG.appVersion = ${JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version)};\n`);
 // Clientschlüssel der Google-Desktop-Anmeldung kommt aus einem GitHub-Secret, nicht aus dem Repo
 if (process.env.GOOGLE_DESKTOP_SECRET) {
   fs.appendFileSync(path.join(OUT, 'js/config.js'), `\nwindow.WB_CONFIG.googleDesktopSecret = ${JSON.stringify(process.env.GOOGLE_DESKTOP_SECRET)};\n`);
