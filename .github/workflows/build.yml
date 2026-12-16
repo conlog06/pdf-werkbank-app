@@ -147,10 +147,71 @@ jobs:
           path: apk/*.apk
           if-no-files-found: error
 
+  # iPhone/iPad: unsignierte App (.ipa). Installieren nur mit Neusignierung (z. B. Sideloadly/AltStore mit eigener Apple-ID)
+  # oder später per TestFlight, sobald ein Apple-Developer-Konto da ist (siehe README).
+  ios:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci-') || startsWith(github.ref, 'refs/heads/ci-ios') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: conlog06/pdf-werkbank
+          path: web-src
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare-web
+        env:
+          GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
+      - run: npm run prepare-android
+      - run: npx cap add ios
+      - name: Berechtigungen, Version, Symbol
+        run: |
+          V=$(node -p "require('./package.json').version")
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Zum Aufnehmen von Vorlesungen und zum Diktieren.'" $P
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Zum Scannen von Dokumenten und Belegen.'" $P
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Zum Einfügen von Fotos in PDFs.'" $P
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string 'Zum Speichern von Bildern.'" $P
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" $P
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $P
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $V" $P || /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $V" $P
+          sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $V;/g" ios/App/App.xcodeproj/project.pbxproj
+          SET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          if [ -f mobile/res/mipmap-xxxhdpi/ic_launcher.png ]; then sips -z 1024 1024 mobile/res/mipmap-xxxhdpi/ic_launcher.png --out "$SET/AppIcon-512@2x.png" >/dev/null || true; fi
+          ls ios/App
+      - run: npx cap sync ios
+      - name: App bauen (ohne Signatur)
+        run: |
+          set -o pipefail
+          if [ -d ios/App/App.xcworkspace ]; then T="-workspace ios/App/App.xcworkspace"; else T="-project ios/App/App.xcodeproj"; fi
+          xcodebuild $T -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/App.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee xcode.log | grep -E "error:|warning: .*deprecated|ARCHIVE" || true
+          test -d build/App.xcarchive/Products/Applications/App.app
+          V=$(node -p "require('./package.json').version")
+          mkdir -p ipa/Payload && cp -R build/App.xcarchive/Products/Applications/App.app ipa/Payload/
+          (cd ipa && zip -qry "../PDF-Werkbank-$V-iOS-unsigniert.ipa" Payload)
+          mkdir -p out && mv "PDF-Werkbank-$V-iOS-unsigniert.ipa" out/ && ls -la out
+      - name: Protokoll sichern
+        if: failure() && startsWith(github.ref, 'refs/heads/ci-')
+        run: |
+          mkdir -p ci-logs && tail -n 300 xcode.log > ci-logs/ios.txt 2>/dev/null || echo "kein xcode.log" > ci-logs/ios.txt
+          git config user.name ci && git config user.email ci@example.com
+          git add ci-logs/ios.txt && git commit -m "CI-Protokoll iOS" && git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF-Werkbank-iOS
+          path: out/*.ipa
+          if-no-files-found: error
+
   # Release „v<version aus package.json>“ mit allen Installern anlegen bzw. ergänzen
   release:
-    needs: [build, android]
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    needs: [build, android, ios]
+    # iOS ist optional: schlägt es fehl, erscheint das Release trotzdem mit Windows, Mac und Android
+    if: ${{ always() && needs.build.result == 'success' && needs.android.result == 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -170,5 +231,5 @@ jobs:
           if gh release view "$V" >/dev/null 2>&1; then
             gh release upload "$V" out/* --clobber
           else
-            gh release create "$V" out/* --title "PDF Werkbank $V" --latest --notes "PDF Werkbank $V für Windows, macOS und Android. Download: .exe für Windows, .dmg für Mac (arm64 = Apple-Chip, x64 = Intel), .apk für Android (installieren aus unbekannten Quellen erlauben). Erster Start: siehe README."
+            gh release create "$V" out/* --title "PDF Werkbank $V" --latest --notes "PDF Werkbank $V für Windows, macOS und Android. Download: .exe für Windows, .dmg für Mac (arm64 = Apple-Chip, x64 = Intel), .apk für Android (installieren aus unbekannten Quellen erlauben), .ipa für iPhone/iPad (unsigniert, siehe README). Erster Start: siehe README."
           fi

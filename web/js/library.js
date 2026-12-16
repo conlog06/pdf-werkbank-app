@@ -49,7 +49,7 @@
     more: 'M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2zM12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2zM19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z',
     chev: 'M9 6l6 6-6 6', check: 'M5 12.5l4.5 4.5L19 7', close: 'M6 6l12 12M18 6L6 18',
     trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
-    chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', mail: 'M3 6h18v12H3zM3 7l9 6 9-6', euro: 'M17 6a7 7 0 1 0 0 12M4 10h10M4 14h10', bolt: 'M13 3L5 13h6l-1 8 8-10h-6z',
+    chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', mail: 'M3 6h18v12H3zM3 7l9 6 9-6', clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2', euro: 'M17 6a7 7 0 1 0 0 12M4 10h10M4 14h10', bolt: 'M13 3L5 13h6l-1 8 8-10h-6z',
     docs: 'M8 3h8l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM16 3v4h4M4 7v12a3 3 0 0 0 3 3h9',
     cloud: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z', clouddown: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9zM12 11v6M9.5 14.5L12 17l2.5-2.5',
     upload: 'M12 16V4M7 9l5-5 5 5M5 20h14', move: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 13h6M13 10l3 3-3 3',
@@ -176,9 +176,9 @@
     $('#lib').classList.toggle('selecting', V.selecting);
     c.classList.toggle('selecting', V.selecting);
     for (const id of [...V.sel]) if (!items.some(i => i.id === id)) V.sel.delete(id);
-    if (!items.length && !V.q) { c.innerHTML = uniStrip() + emptyState(); bindEmpty(); if (UNI) bindUniStrip(c); renderSelbar(); return; }
+    if (!items.length && !V.q) { c.innerHTML = timeStrip() + uniStrip() + emptyState(); bindEmpty(); if (UNI) bindUniStrip(c); renderSelbar(); return; }
     const sortSel = `<select id="sortSel" aria-label="Sortieren">${[['updated', 'Zuletzt geändert'], ['name', 'Name'], ['created', 'Erstellt']].map(([k, l]) => `<option value="${k}"${V.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-    let html = conflictNotice() + uniStrip() + continueStrip();
+    let html = conflictNotice() + timeStrip() + uniStrip() + continueStrip();
     if (V.view.kind === 'trash') html += `<div class="sec-h"><span>Elemente im Papierkorb</span><span class="grow"></span><button class="btn ghost" id="emptyTrash" style="height:30px;text-transform:none;letter-spacing:0">${ico('trash')}Papierkorb leeren</button></div>`;
     if (V.layout === 'list') {
       html += `<div class="list"><div class="lhead"><span></span><span>Name</span><span>Geändert</span><span>Ort</span><span>Größe</span><span></span></div>${fs.concat(ds).map(rowHTML).join('')}</div>`;
@@ -429,6 +429,9 @@
     } catch (e) { console.warn('Vorschau', e); return {}; }
   }
   async function importFiles(files, folder = targetFolder()) {
+    const mods = [...files].filter(f => /\.lernmodul$/i.test(f.name));
+    for (const f of mods) { try { await importModule(f); } catch (e) { console.error(e); toast('Lernmodul nicht lesbar: ' + e.message); } }
+    files = [...files].filter(f => !/\.lernmodul$/i.test(f.name)); if (mods.length && !files.length) return [];
     const pdfs = [...files].filter(f => f.type === 'application/pdf' || /\.(pdf|werkbank)$/i.test(f.name));
     if (!pdfs.length) { toast('Bitte PDF- oder Werkbank-Dateien wählen.'); return []; }
     busy(pdfs.length === 1 ? 'PDF wird importiert …' : `${pdfs.length} PDFs werden importiert …`);
@@ -1236,7 +1239,7 @@
   async function ledgerDialog(tab = 'inv') {
     const L = window.WBLedger; if (!L) return;
     const F = L.fmt, TP = window.WBTemplates; let year = new Date().getFullYear();
-    const tabs = [['inv', 'Rechnungen'], ...(L.offers ? [['off', 'Angebote'], ['cust', 'Kunden'], ['rec', 'Wiederkehrend'], ['tax', 'Steuer']] : [])];
+    const tabs = [['inv', 'Rechnungen'], ...(L.offers ? [['off', 'Angebote'], ['cust', 'Kunden'], ['rec', 'Wiederkehrend'], ...(L.times ? [['time', 'Zeiten']] : []), ['tax', 'Steuer']] : [])];
     await dialog(`<h2>Rechnungen</h2>
       <div class="stabs2" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
       <div id="ldBody"></div><div class="acts">${TP ? '<button class="btn" data-x="newoff">+ Angebot</button><button class="btn" data-x="newinv">+ Rechnung</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
@@ -1253,6 +1256,7 @@
             <div class="ldtab"><table><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th class="r">Betrag</th><th>Fällig</th><th>Status</th><th></th></tr></thead><tbody>${list.map(i => { const st = L.status(i), lv = (i.reminders || []).length; return `<tr class="${st}"><td><b>${esc(i.no)}</b>${i.einvoice ? ' <small class="tag">E</small>' : ''}</td><td>${esc(i.date || '')}</td><td>${esc(i.customer || '')}</td><td class="r">${F.eur(i.total)}</td><td>${F.de(L.dueOf(i))}</td>
               <td>${st === 'paid' ? `<span class="st ok">bezahlt ${F.de(i.paid)}</span>` : st === 'overdue' ? `<span class="st bad">überfällig${lv ? ` · ${lv}× erinnert` : ''}</span>` : `<span class="st">${i.sent ? 'gesendet ' + F.de(i.sent) : 'offen'}</span>`}</td>
               <td class="ldact">${i.doc ? `<button class="btn sm" data-ld="mail" data-no="${esc(i.no)}" title="Per E-Mail senden">${ico('mail')}Senden</button>` : ''}${st === 'paid' ? `<button class="btn sm" data-ld="unpaid" data-no="${esc(i.no)}">Offen</button>` : `<button class="btn sm" data-ld="paid" data-no="${esc(i.no)}">Bezahlt</button>${st === 'overdue' ? `<button class="btn sm" data-ld="remind" data-no="${esc(i.no)}">${['Erinnerung', '1. Mahnung', '2. Mahnung'][Math.min(lv, 2)]}</button>` : ''}`}${i.data && TP ? `<button class="btn sm ghost" data-ld="again" data-no="${esc(i.no)}" title="Als Vorlage für eine neue Rechnung">Kopie</button>` : ''}<button class="ibtn sm" data-ld="del" data-no="${esc(i.no)}" title="Aus der Liste entfernen">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>
+            ${L.parseBank ? `<div class="unibar" style="margin-top:10px"><label class="btn" style="cursor:pointer">${ico('upload')}Kontoauszug abgleichen<input type="file" accept=".csv,.txt,.xml,.camt,text/csv,application/xml" data-bank hidden></label><span class="note">CSV oder CAMT aus dem Online-Banking: bezahlte Rechnungen werden erkannt</span></div>` : ''}
             <p class="note">Rechnungen aus dem Assistenten landen automatisch hier. Gespeichert auf diesem Gerät.</p>`
               : '<p class="note">Noch keine Rechnungen. Erstelle eine mit „+ Rechnung“; sie erscheint dann hier mit Fälligkeit und Status.</p>';
           } else if (tab === 'off') {
@@ -1273,6 +1277,17 @@
               <td class="ldact">${r.next <= Date.now() && r.on ? `<button class="btn sm primary" data-rc="now" data-id="${r.id}">Jetzt erstellen</button>` : ''}<button class="btn sm ghost" data-rc="toggle" data-id="${r.id}">${r.on ? 'Pausieren' : 'Fortsetzen'}</button><button class="ibtn sm" data-rc="del" data-id="${r.id}" title="Beenden">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>
               <p class="note">Fällige Rechnungen werden beim Öffnen der Bibliothek vorgeschlagen und mit neuer Nummer, heutigem Datum und Leistungszeitraum erstellt.</p>`
               : '<p class="note">Keine wiederkehrenden Rechnungen. Beim Erstellen einer Rechnung „Wiederholen: monatlich“ (oder vierteljährlich, jährlich) wählen – etwa für Wartungsverträge, Unterricht oder Miete.</p>';
+          } else if (tab === 'time') {
+            const T = L.times, run = T.running(), CU = L.customers.list(), cn = cid => (L.customers.get(cid) || {}).name || 'ohne Kunde';
+            const list = T.list().slice(0, 200), open = list.filter(t => t.end && !t.billed);
+            const byC = new Map(); open.forEach(t => { const k = t.cid || ''; byC.set(k, (byC.get(k) || 0) + T.hours(t) * (t.rate || 0)); });
+            const fmtH = h => String(h).replace('.', ',') + ' Std.';
+            body.innerHTML = `<div class="unibar timer${run ? ' on' : ''}">${run ? `<b class="tclock" data-start="${run.start}">0:00:00</b><span>${esc(cn(run.cid))}${run.project ? ' · ' + esc(run.project) : ''}</span><button class="btn primary" data-tm="stop">Stopp</button>`
+              : `<select class="field" id="tmC"><option value="">ohne Kunde</option>${CU.map(c => `<option value="${c.id}" ${c.id === lsGet('pdfwb.tm.cid') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><input class="field" id="tmP" placeholder="Projekt oder Tätigkeit" value="${esc(lsGet('pdfwb.tm.p') || '')}" style="flex:1;min-width:140px"><input class="field" id="tmR" inputmode="decimal" placeholder="€/Std." value="${esc(lsGet('pdfwb.tm.r') || '')}" style="width:90px"><button class="btn primary" data-tm="start">Start</button><button class="btn ghost" data-tm="add">+ Zeit nachtragen</button>`}</div>
+              ${open.length ? `<div class="ldtiles">${[...byC.entries()].map(([c, v]) => `<div><b>${F.eur(v)}</b><small>${esc(cn(c || null))} · ${fmtH(open.filter(t => (t.cid || '') === c).reduce((a, t) => a + T.hours(t), 0))}</small>${TP ? `<button class="btn sm" data-tm="bill" data-c="${c}">Abrechnen</button>` : ''}</div>`).join('')}</div>` : ''}
+              ${list.length ? `<div class="ldtab"><table><thead><tr><th>Datum</th><th>Kunde</th><th>Tätigkeit</th><th class="r">Dauer</th><th>Status</th><th></th></tr></thead><tbody>${list.map(t => `<tr class="${t.billed ? 'paid' : ''}"><td>${F.de(t.start)} <small class="note">${new Date(t.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</small></td><td>${esc(cn(t.cid))}</td><td>${esc(t.project || '')}</td><td class="r">${t.end ? fmtH(T.hours(t)) : 'läuft'}</td><td>${t.billed ? `<span class="st ok">abgerechnet ${esc(t.billed)}</span>` : '<span class="st">offen</span>'}</td><td class="ldact">${t.billed ? '' : `<button class="ibtn sm" data-tm="del" data-id="${t.id}" title="Löschen">${ico('trash')}</button>`}</td></tr>`).join('')}</tbody></table></div>`
+                : '<p class="note">Starte die Uhr, wenn du für einen Kunden arbeitest. Die Zeiten werden auf Viertelstunden gerundet und mit einem Klick zur Rechnung.</p>'}`;
+            const ck = body.querySelector('.tclock'); if (ck) { const tick = () => { if (!ck.isConnected) return; const s0 = Math.floor((Date.now() - +ck.dataset.start) / 1000); ck.textContent = `${Math.floor(s0 / 3600)}:${String(Math.floor(s0 / 60) % 60).padStart(2, '0')}:${String(s0 % 60).padStart(2, '0')}`; setTimeout(tick, 1000); }; tick(); }
           } else if (tab === 'tax') {
             body.innerHTML = `<div class="unibar"><label class="fld" style="margin:0"><span>Jahr</span><select class="field" id="txYear">${[0, 1, 2, 3].map(k => new Date().getFullYear() - k).map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div><div id="txOut"><p class="note">Belege werden gesammelt …</p></div>`;
             d.querySelector('#txYear').onchange = e => { year = +e.target.value; render(); };
@@ -1303,6 +1318,19 @@
         };
         const newDoc = async (kind, pre) => { close(); const r = await TP.assistant(kind, pre || {}); if (r) { await importInvoice(r, false); toast(`${kind === 'invoice' ? 'Rechnung' : 'Angebot'} ${r.meta ? r.meta.no : ''} erstellt`); } ledgerDialog(kind === 'invoice' ? 'inv' : 'off'); };
         render();
+        d.addEventListener('change', async e => {
+          if (!e.target.matches('[data-bank]') || !e.target.files[0]) return;
+          let tx; try { tx = L.parseBank(await e.target.files[0].text()); } catch (er) { toast('Kontoauszug nicht lesbar: ' + er.message); return; }
+          const res = L.matchBank(tx), hits = res.filter(r => r.inv);
+          if (!hits.length) { toast(`${tx.filter(t => t.amount > 0).length} Zahlungseingänge gelesen – keine passt zu einer offenen Rechnung.`); e.target.value = ''; return; }
+          const ok = await dialog(`<h2>Zahlungseingänge zuordnen</h2><p class="lead">${hits.length} von ${res.length} Eingängen passen zu offenen Rechnungen. Häkchen setzen, was als bezahlt gelten soll.</p>
+            <div class="ldtab"><table><thead><tr><th></th><th>Eingang</th><th>Von / Zweck</th><th class="r">Betrag</th><th>Rechnung</th></tr></thead><tbody>${hits.map((r, i) => `<tr><td><input type="checkbox" data-hit="${i}" ${r.sure ? 'checked' : ''}></td><td>${F.de(r.tx.date)}</td><td style="white-space:normal;max-width:320px"><b>${esc(r.tx.who || '')}</b><br><small class="note">${esc(r.tx.text.slice(0, 140))}</small></td><td class="r">${F.eur(r.tx.amount)}</td><td><b>${esc(r.inv.no)}</b> ${esc(r.inv.customer || '')}<br><small class="note">${esc(r.why)}</small></td></tr>`).join('')}</tbody></table></div>
+            <div class="acts"><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Als bezahlt markieren</button></div>`, {
+            wide: true, onOpen: (dd, cl) => dd.addEventListener('click', ev => { const x = ev.target.closest('[data-x]'); if (x) cl(x.dataset.x === '1' ? $$('[data-hit]:checked', dd).map(c => +c.dataset.hit) : null); }),
+          });
+          e.target.value = '';
+          if (ok && ok.length) { ok.forEach(i => L.update(hits[i].inv.no, { paid: +hits[i].tx.date, paidHow: 'bank' })); toast(`${ok.length} ${ok.length === 1 ? 'Rechnung' : 'Rechnungen'} als bezahlt markiert`); render(); }
+        });
         d.addEventListener('click', async e => {
           const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; render(); return; }
           const b = e.target.closest('[data-ld]');
@@ -1351,6 +1379,27 @@
             else if (rc.dataset.rc === 'now') { busy('Rechnung wird erstellt …'); try { const res = await TP.fromRecurring(r); await importInvoice(res, false); toast(`Rechnung ${res.meta.no} erstellt`); } catch (er) { toast(er.message || String(er)); } busy(false); tab = 'inv'; }
             render(); return;
           }
+          const tm = e.target.closest('[data-tm]');
+          if (tm) {
+            const T = L.times, k = tm.dataset.tm;
+            if (k === 'start') { const c = d.querySelector('#tmC').value, pr = d.querySelector('#tmP').value.trim(), rt = String(d.querySelector('#tmR').value).replace(',', '.'); lsSet('pdfwb.tm.cid', c); lsSet('pdfwb.tm.p', pr); lsSet('pdfwb.tm.r', rt); T.start({ cid: c || null, project: pr, rate: +rt || 0 }); }
+            else if (k === 'stop') { const r = T.stop(); toast(r ? `${String(T.hours(r)).replace('.', ',')} Std. erfasst` : 'Unter einer Minute – nicht gespeichert'); }
+            else if (k === 'del' && await confirmDlg('Zeit löschen?', 'Der Eintrag wird entfernt.', 'Löschen', true)) T.remove(tm.dataset.id);
+            else if (k === 'add') {
+              const c = d.querySelector('#tmC').value, pr = d.querySelector('#tmP').value.trim(), rt = +String(d.querySelector('#tmR').value).replace(',', '.') || 0;
+              const v = await promptDlg('Zeit nachtragen', 'Datum und Dauer, z. B. „15.12.2026 2,5“', new Date().toLocaleDateString('de-DE') + ' 1', 'Eintragen'); if (!v) return;
+              const m = /^(\S+)\s+([\d,.]+)/.exec(v.trim()), day = m && F.pDate(m[1]), h = m && parseFloat(m[2].replace(',', '.'));
+              if (!day || !(h > 0)) { toast('Bitte so eingeben: 15.12.2026 2,5'); return; }
+              day.setHours(9, 0, 0, 0); T.save({ start: +day, end: +day + h * 36e5, cid: c || null, project: pr, rate: rt });
+            } else if (k === 'bill') {
+              const cid = tm.dataset.c || null, items = T.items(cid); if (!items.length) return;
+              const c = cid ? L.customers.get(cid) : null; close();
+              const r = await TP.assistant('invoice', { cid, to: c ? c.address : '', buyerEmail: c ? c.email : '', buyerVatId: c ? c.vatId : '', leitweg: c ? c.leitweg : '', formal: c ? c.formal : true, items: items.map(({ ids, ...it }) => it) });
+              if (r) { T.markBilled(items.flatMap(i => i.ids), r.meta ? r.meta.no : 'Rechnung'); await importInvoice(r, false); toast(`Rechnung ${r.meta ? r.meta.no : ''} erstellt`); }
+              ledgerDialog('time'); return;
+            }
+            render(); return;
+          }
           const tx = e.target.closest('[data-tx]');
           if (tx && d._anlage) {
             if (tx.dataset.tx === 'pdf') { const bytes = await L.anlagePdf(d._anlage); const doc = await importBytes(bytes, `Ausfüllhilfe Anlage EÜR ${year}`, targetFolder()); close(); openDoc(doc.id); }
@@ -1365,6 +1414,12 @@
         L.onChange(() => { if (tab !== 'tax') render(); });
       },
     });
+  }
+  /* laufende Stundenerfassung oben in der Bibliothek (2.2) */
+  function timeStrip() {
+    const L = window.WBLedger, r = L && L.times && L.times.running(); if (!r || V.q) return '';
+    const c = r.cid && L.customers.get(r.cid);
+    return `<div class="unistrip" style="--mc:var(--accent)">${ico('clock')}<span><b>Zeit läuft</b> seit ${new Date(r.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${esc(c ? c.name : 'ohne Kunde')}${r.project ? ' · ' + esc(r.project) : ''}</span><button class="btn sm primary" onclick="WBLedger.times.stop();this.closest('.unistrip').remove()">Stopp</button><button class="btn sm ghost" data-uni="time">Zeiten</button></div>`;
   }
   /* ---------- Studium: Semester, Module, Stundenplan, Erinnerungen (2.1) ---------- */
   const UNI = window.WBUni || null;
@@ -1407,7 +1462,7 @@
     }
     if (V.view.id) return '';
     const n = UNI.now();
-    if (!n) return '';
+    if (!n) { const tp = UNI.todayPlan().filter(i => i.unit || i.review || i.exam); if (!tp.length) return ''; return `<div class="unistrip" style="--mc:var(--accent)">${ico('school')}<span><b>Heute lernen:</b> ${tp.slice(0, 4).map(i => esc(i.exam ? 'Prüfung ' + i.mod.name : i.review ? 'Wiederholen ' + i.mod.name : i.mod.name + ' – ' + i.unit.t)).join(' · ')}${tp.length > 4 ? ` · +${tp.length - 4}` : ''}</span><button class="btn sm ghost" data-uni="learn">Lernplan</button></div>`; }
     return `<div class="unistrip now" style="--mc:${n.mod ? n.mod.color : 'var(--accent)'}">${ico('school')}<span><b>Jetzt: ${esc(n.ev.title)}</b> · ${fmtT(n.ev.at)}–${fmtT(n.ev.end)}${n.ev.room ? ' · ' + esc(n.ev.room) : ''}</span><button class="btn sm primary" data-uni="note" data-mod="${n.mod ? n.mod.id : ''}" data-ev="1">Mitschrift starten</button>${n.mod && n.mod.folder ? `<button class="btn sm ghost" data-uni="folder" data-f="${n.mod.folder}">Ordner</button>` : ''}</div>`;
   }
   function bindUniStrip(c) {
@@ -1415,16 +1470,47 @@
       const k = b.dataset.uni, D = UNI.data(), mod = D.modules.find(m => m.id === b.dataset.mod) || null;
       if (k === 'note') lectureNotebook(mod, b.dataset.ev ? (UNI.now() || {}).ev : null);
       else if (k === 'folder') go({ kind: 'folder', id: b.dataset.f });
+      else if (k === 'time') ledgerDialog('time');
+      else if (k === 'learn') uniDialog('learn');
       else uniDialog();
     });
+  }
+  /* Lerngruppe (2.2): Modulordner mit allen Skripten, Markierungen und Karten als eine Datei (.lernmodul) */
+  async function shareModule(m) {
+    if (!window.WBFile || !m.folder) return;
+    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
+    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
+    busy(`${docs.length} Dokumente werden gepackt …`);
+    try {
+      const files = [{ name: 'modul.json', bytes: new TextEncoder().encode(JSON.stringify({ format: 'pdfwb-lernmodul', v: 1, module: { name: m.name, ects: m.ects, exam: m.exam, room: m.room, color: m.color }, units: ((UNI.data().plans || {})[m.id] || {}).units || [], docs: docs.map(d => d.name), at: new Date().toISOString() })) }];
+      for (const d of docs) { const blob = await ST.exportWerkbank(d.id); files.push({ name: 'docs/' + d.name.replace(/[\\/:*?"<>|]/g, '-') + '.werkbank', bytes: new Uint8Array(await blob.arrayBuffer()) }); }
+      const zip = WBFile.zip(files), fname = m.name.replace(/[\\/:*?"<>|]/g, '-') + '.lernmodul', file = new File([zip], fname, { type: 'application/zip' });
+      busy(false);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: m.name, text: `Lernmodul ${m.name} für die PDF Werkbank` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      dl20(zip, fname, 'application/zip');
+      toast(`${fname} gespeichert – in die Lerngruppe schicken; dort einfach in die Bibliothek ziehen`);
+    } catch (e) { busy(false); console.error(e); toast('Packen fehlgeschlagen: ' + e.message); }
+  }
+  async function importModule(f) {
+    const ent = [...(await WBFile.unzip(new Uint8Array(await f.arrayBuffer()))).entries()].map(([name, bytes]) => ({ name, bytes })), get = n => ent.find(e => e.name === n);
+    const meta = JSON.parse(new TextDecoder().decode(get('modul.json').bytes));
+    if (meta.format !== 'pdfwb-lernmodul') throw new Error('Kein Lernmodul der PDF Werkbank.');
+    let mod = UNI && UNI.moduleForTitle(meta.module.name);
+    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: meta.module.name, ects: meta.module.ects, exam: meta.module.exam, room: meta.module.room, color: meta.module.color }); }
+    const folder = mod ? await uniFolder(mod) : (await ST.createFolder({ name: meta.module.name, icon: 'book' })).id;
+    if (mod && meta.units && meta.units.length && !UNI.progress(mod.id).all) UNI.setUnits(mod.id, meta.units.map(u => u.t));
+    const docs = ent.filter(e => /^docs\/.+\.werkbank$/.test(e.name)).map(e => new File([e.bytes], e.name.slice(5), { type: 'application/octet-stream' }));
+    await importFiles(docs, folder);
+    toast(`Lernmodul „${meta.module.name}“: ${docs.length} Dokumente übernommen`);
+    go({ kind: 'folder', id: folder });
   }
   async function uniDialog(tab = 'mods') {
     if (!UNI) return;
     let wk = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
     let titles = null;
     await dialog(`<h2>Studium</h2>
-      <div class="stabs2" role="tablist">${[['mods', 'Module und Noten'], ['plan', 'Stundenplan'], ['rem', 'Erinnerungen']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
-      <div data-p="mods"></div><div data-p="plan" hidden></div><div data-p="rem" hidden></div>
+      <div class="stabs2" role="tablist">${[['mods', 'Module und Noten'], ['learn', 'Lernplan'], ['plan', 'Stundenplan'], ['rem', 'Erinnerungen']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
+      <div data-p="mods"></div><div data-p="learn" hidden></div><div data-p="plan" hidden></div><div data-p="rem" hidden></div>
       <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, {
       wide: true,
       onOpen: (d, close) => {
@@ -1447,13 +1533,22 @@
             P('mods').innerHTML = `<div class="frow" style="align-items:end"><label class="fld"><span>Semester</span><select class="field" data-u="semsel">${D.semesters.map(s => `<option value="${s.id}" ${s.id === sem.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><div><button class="btn" data-u="sem-other">+ Semester</button></div></div>
               <div class="ldtiles"><div><b>${cur.grade != null ? cur.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Schnitt dieses Semester · ${cur.ects} ECTS</small></div><div><b>${all.grade != null ? all.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Gesamtschnitt · ${all.ects} ECTS bestanden</small></div><div${ex && daysTo(ex.at) <= 14 ? ' class="warn"' : ''}><b>${ex ? (daysTo(ex.at) <= 0 ? 'heute' : daysTo(ex.at) + ' Tage') : '–'}</b><small>${ex ? 'bis ' + esc(ex.mod ? ex.mod.name : ex.title || 'Prüfung') : 'keine Prüfung eingetragen'}</small></div></div>
               <div class="ldtab unitab"><table><thead><tr><th>Modul</th><th class="r">ECTS</th><th>Note</th><th>Prüfung</th><th>Raum</th><th></th></tr></thead><tbody>${mods.map(m => `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span><input class="field in" data-k="name" value="${esc(m.name)}" aria-label="Modulname"></td><td class="r"><input class="field in num" data-k="ects" inputmode="decimal" value="${esc(String(m.ects ?? ''))}" aria-label="ECTS"></td><td><input class="field in num" data-k="grade" inputmode="decimal" placeholder="–" value="${esc(String(m.grade ?? ''))}" aria-label="Note"></td><td><input class="field in" type="datetime-local" data-k="exam" value="${toLocalInput(m.exam)}" aria-label="Prüfungstermin"></td><td><input class="field in" data-k="room" value="${esc(m.room || '')}" placeholder="Raum" aria-label="Raum"></td>
-                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button><button class="btn sm ghost" data-u="del" aria-label="Modul entfernen">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
+                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button>${m.folder && alive(V.byId.get(m.folder)) ? '<button class="btn sm ghost" data-u="share" title="Ordner mit Skripten, Markierungen und Karten als Datei für die Lerngruppe">Teilen</button>' : ''}<button class="btn sm ghost" data-u="del" aria-label="Modul entfernen">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
               <div class="unibar" style="margin-top:10px"><button class="btn" data-u="add">+ Modul</button><button class="btn ghost" data-u="csv">Notenübersicht (CSV)</button></div>
               <p class="note">Schnitt nach ECTS gewichtet, nur bestandene Noten (1,0–4,0), auf eine Nachkommastelle abgeschnitten wie in den meisten Prüfungsordnungen.</p>`;
+          } else if (tab === 'learn') {
+            const cfg = UNI.learnCfg(), withExam = D.modules.filter(m => m.exam && m.exam > Date.now() - 864e5), sch = UNI.schedule().slice(0, 21);
+            const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+            P('learn').innerHTML = withExam.length ? `<p class="lead" style="margin-top:0">Trag pro Modul die Kapitel oder Themen ein. Die Werkbank verteilt sie auf deine Lerntage bis zur Prüfung, die letzten Tage bleiben zum Wiederholen.</p>
+              <div class="ldtab"><table><thead><tr><th>Modul</th><th>Prüfung</th><th class="r">Stoff</th><th></th></tr></thead><tbody>${withExam.map(m => { const pr = UNI.progress(m.id); return `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span> <b>${esc(m.name)}</b></td><td>${fmtDT(m.exam)} <small class="note">(${daysTo(m.exam)} T.)</small></td><td class="r">${pr.all ? `${pr.done}/${pr.all} <progress max="${pr.all}" value="${pr.done}" style="width:70px;vertical-align:middle"></progress>` : '–'}</td><td class="ldact"><button class="btn sm" data-u="units">${pr.all ? 'Stoff bearbeiten' : 'Stoff eintragen'}</button></td></tr>`; }).join('')}</tbody></table></div>
+              <div class="unibar" style="margin:10px 0"><span class="note">Lerntage:</span>${WD.map((w, i) => `<label class="chkrow" style="min-height:0"><input type="checkbox" data-wd="${i + 1}" ${cfg.days.includes(i + 1) ? 'checked' : ''}>${w}</label>`).join('')}<label class="note" style="display:flex;gap:6px;align-items:center">Wiederholung <input class="field" type="number" min="0" max="7" data-lc="review" value="${cfg.review}" style="width:58px"> Tage vorher</label></div>
+              ${sch.length ? `<div class="lplan">${sch.map(d => `<div class="lday${d.day === UNI.dayKey(Date.now()) ? ' today' : ''}"><div class="udh">${new Date(d.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${d.items.map(i => i.exam ? `<div class="lit exam" style="--mc:${i.mod.color}">Prüfung ${esc(i.mod.name)}</div>` : i.review ? `<div class="lit rev" style="--mc:${i.mod.color}">Wiederholen: ${esc(i.mod.name)}</div>` : `<label class="lit" style="--mc:${i.mod.color}"><input type="checkbox" data-done="${i.mod.id}:${i.unit.i}"> <span><small>${esc(i.mod.name)}</small>${esc(i.unit.t)}</span></label>`).join('')}</div>`).join('')}</div>
+                <div class="unibar" style="margin-top:10px"><button class="btn ghost" data-u="planics">Lernplan in den Kalender (.ics)</button></div>` : ''}`
+              : '<p class="note">Für einen Lernplan brauchen die Module einen Prüfungstermin (unter „Module und Noten“ oder aus dem Stundenplan).</p>';
           } else if (tab === 'plan') {
             const evs = UNI.week(wk), days = [0, 1, 2, 3, 4, 5, 6].filter(i => i < 5 || evs.some(e => (new Date(e.at).getDay() + 6) % 7 === i));
             const icsN = D.events.filter(e => e.src === 'ics').length;
-            P('plan').innerHTML = `<div class="unibar" style="margin-bottom:10px"><label class="btn primary" style="cursor:pointer">${ico('upload')}Stundenplan (.ics) einlesen<input type="file" accept=".ics,text/calendar" data-u="ics" hidden></label>${icsN ? `<button class="btn ghost" data-u="clear">Stundenplan entfernen</button>` : ''}<span class="grow" style="flex:1"></span><button class="btn sm" data-u="prev" aria-label="Vorige Woche">‹</button><b>${wk.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} – ${new Date(+wk + 6 * 864e5).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</b><button class="btn sm" data-u="next" aria-label="Nächste Woche">›</button><button class="btn sm ghost" data-u="today">Heute</button></div>
+            P('plan').innerHTML = `<div class="unibar" style="margin-bottom:10px"><label class="btn primary" style="cursor:pointer">${ico('upload')}Stundenplan (.ics) einlesen<input type="file" accept=".ics,text/calendar" data-u="ics" hidden></label><button class="btn" data-u="sub">${D.icsUrl ? 'Abo ändern' : 'Kalender-Link abonnieren'}</button>${icsN ? `<button class="btn ghost" data-u="clear">Stundenplan entfernen</button>` : ''}<span class="grow" style="flex:1"></span><button class="btn sm" data-u="prev" aria-label="Vorige Woche">‹</button><b>${wk.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} – ${new Date(+wk + 6 * 864e5).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</b><button class="btn sm" data-u="next" aria-label="Nächste Woche">›</button><button class="btn sm ghost" data-u="today">Heute</button></div>
               ${titles && titles.length ? `<div class="unimap"><b>Veranstaltungen zuordnen</b><p class="note" style="margin:2px 0 8px">Damit Mitschriften und Aufnahmen im richtigen Modulordner landen.</p>${titles.map((t, i) => `<label class="fld"><span>${esc(t.title)} <small class="note">(${t.n}×)</small></span><select class="field" data-map="${i}">${modOpts(t.mod, D)}</select></label>`).join('')}<button class="btn sm" data-u="mapok">Fertig</button></div>` : ''}
               ${D.events.length ? `<div class="uniweek" style="--n:${days.length}">${days.map(i => { const day = new Date(+wk + i * 864e5), list = evs.filter(e => (new Date(e.at).getDay() + 6) % 7 === i), today = day.toDateString() === new Date().toDateString(); return `<div class="uday${today ? ' today' : ''}"><div class="udh">${day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${list.map(e => `<button type="button" class="uev${e.exam ? ' exam' : ''}" style="--mc:${e.module ? e.module.color : 'var(--muted)'}" data-ev="${e.id}" data-at="${e.at}" title="${esc(e.title)}"><b>${e.allDay ? 'ganztägig' : fmtT(e.at) + '–' + fmtT(e.end)}</b><span>${esc(e.title)}</span>${e.room ? `<small>${esc(e.room)}</small>` : ''}</button>`).join('') || '<div class="note uempty">frei</div>'}</div>`; }).join('')}</div>`
                 : `<p class="note">So bekommst du die Datei: In HISinOne, Stud.IP, LSF, Moodle, ILIAS oder Outlook gibt es beim Stundenplan „Exportieren“ bzw. „iCal“. Die Datei hier einlesen – die Werkbank erkennt Vorlesungen, Übungen und Klausurtermine.</p>`}
@@ -1473,6 +1568,9 @@
         d.addEventListener('change', async e => {
           const t = e.target, D = UNI.data();
           if (t.dataset.u === 'semsel') { D.cur = t.value; UNI.save(); render(); return; }
+          if (t.dataset.wd) { const c = UNI.learnCfg(), w = +t.dataset.wd; c.days = t.checked ? [...new Set([...c.days, w])] : c.days.filter(x => x !== w); D.learn = c; UNI.save(); render(); return; }
+          if (t.dataset.lc) { const c = UNI.learnCfg(); c[t.dataset.lc] = Math.max(0, +t.value || 0); D.learn = c; UNI.save(); render(); return; }
+          if (t.dataset.done) { const [mid, i] = t.dataset.done.split(':'); UNI.toggleUnit(mid, +i); if (t.checked) toast('Erledigt ✓'); setTimeout(render, 250); return; }
           if (t.dataset.k) {
             const m = modRow(t), k = t.dataset.k; let v = t.value.trim();
             if (k === 'ects') v = +v.replace(',', '.') || 0;
@@ -1511,6 +1609,31 @@
           if (!u || u.tagName === 'SELECT' || u.tagName === 'INPUT') return;
           const D = UNI.data(), k = u.dataset.u;
           if (k === 'sem') { UNI.addSemester({}); render(); }
+          else if (k === 'units') {
+            const m = modRow(u), cur = ((D.plans || {})[m.id] || {}).units || [];
+            const docs = m.folder ? childrenOf(m.folder).filter(it => it.kind !== 'folder').map(it => it.name) : [];
+            const r = await dialog(`<h2>Stoff: ${esc(m.name)}</h2><p class="lead">Ein Kapitel oder Thema pro Zeile – so groß, dass es an einem Lerntag schaffbar ist.</p>
+              <textarea class="field area" id="unT" rows="12" style="min-height:220px">${esc(cur.map(x => x.t).join('\n'))}</textarea>
+              <div class="acts">${docs.length ? '<button class="btn ghost" data-x="docs">Skripte aus dem Ordner</button>' : ''}<button class="btn ghost" data-x="ch">Kapitel 1–…</button><span style="flex:1"></span><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Speichern</button></div>`, {
+              wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return; const ta = dd.querySelector('#unT');
+                if (x.dataset.x === 'docs') ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + docs.join('\n');
+                else if (x.dataset.x === 'ch') { const n = +(await promptDlg('Kapitel', 'Wie viele Kapitel?', '10', 'Eintragen')) || 0; if (n > 0) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + Array.from({ length: Math.min(n, 60) }, (_, i) => `Kapitel ${i + 1}`).join('\n'); }
+                else cl(x.dataset.x === '1' ? ta.value : null); }),
+            });
+            if (r != null) { UNI.setUnits(m.id, r.split('\n').map(x => x.trim()).filter(Boolean)); }
+            render();
+          }
+          else if (k === 'planics') dl20(new TextEncoder().encode(UNI.planIcs()), 'Lernplan.ics', 'text/calendar');
+          else if (k === 'sub') {
+            const url = await promptDlg('Stundenplan abonnieren', 'Kalender-Link (iCal/webcal) aus LSF, HISinOne, Stud.IP oder Outlook', D.icsUrl || '', 'Abonnieren');
+            if (url == null) return;
+            if (!url.trim()) { D.icsUrl = null; UNI.save(); toast('Abo beendet'); render(); return; }
+            busy('Stundenplan wird geladen …');
+            try { const res = await UNI.subscribe(url); titles = res.titles; busy(false); toast(`${res.events} Termine geladen – wird alle 6 Stunden aktualisiert`); }
+            catch (er) { busy(false); toast(er.message); }
+            render();
+          }
+          else if (k === 'share') { const m = modRow(u); close(); shareModule(m); }
           else if (k === 'sem-other') { const name = await promptDlg('Neues Semester', 'Name', UNI.semesterFor(new Date(Date.now() + 183 * 864e5)).name, 'Anlegen'); if (name) { UNI.addSemester({ name }); render(); } }
           else if (k === 'add') { if (!D.cur) UNI.addSemester({}); UNI.addModule({ name: 'Neues Modul', color: COLORS[D.modules.length % COLORS.length] }); render(); const ins = $$('[data-k=name]', d); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); } }
           else if (k === 'del') { const m = modRow(u); if (await confirmDlg('Modul entfernen?', `„${m.name}“ wird aus der Übersicht entfernt. Der Ordner und die Dokumente bleiben.`, 'Entfernen', true)) { UNI.delModule(m.id); render(); } }
@@ -1927,6 +2050,7 @@
   /* ---------- Bedienung ---------- */
   let refreshT = 0;
   async function refresh() { await load(); render(); }
+  window.addEventListener('wb-lazy', () => { try { render(); } catch (e) { /* noch nicht geladen */ } });
   const refreshSoon = () => { clearTimeout(refreshT); refreshT = setTimeout(refresh, 120); };
 
   function bind() {

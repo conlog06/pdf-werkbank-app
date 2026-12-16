@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('wbDesktop', {
   diag: () => ipcRenderer.invoke('diag'),
   showPath: which => ipcRenderer.invoke('show-path', which),
   reportError: msg => ipcRenderer.send('renderer-error', String(msg)),
+  // Stundenplan-Abo: Text eines Links holen (ohne CORS)
+  fetchText: url => ipcRenderer.invoke('fetch-text', url).then(r => { if (r && r.error) throw new Error(r.error); return r; }),
   // Rechnung per E-Mail (SMTP)
   mail: arg => ipcRenderer.invoke('mail', arg).then(r => { if (r && r.error) throw new Error(r.error); return r; }),
   // Oberfläche bereit: wartende Dateien schicken

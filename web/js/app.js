@@ -6778,6 +6778,19 @@ async function citeQuote(pp, aa) {
 /* ---------- 2. Probeklausur ---------- */
 const NOTEN = [[95, '1,0'], [90, '1,3'], [85, '1,7'], [80, '2,0'], [75, '2,3'], [70, '2,7'], [65, '3,0'], [60, '3,3'], [55, '3,7'], [50, '4,0']];
 const noteOf = pct => (NOTEN.find(([p]) => pct >= p) || [0, '5,0'])[1];
+let EXAM_OLD = []; // alte Klausuren dieser Sitzung: [{ name, text }]
+async function examOldText(files) {
+  const out = [];
+  for (const f of files) {
+    if (/\.txt$/i.test(f.name)) { out.push({ name: f.name, text: (await f.text()).slice(0, 20000) }); continue; }
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let t = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 20); i++) { const c = await (await pdf.getPage(i)).getTextContent(); t += `\n[Seite ${i}]\n` + c.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join(''); }
+    pdf.destroy();
+    if (t.replace(/\[Seite \d+\]|\s/g, '').length < 80) throw new Error(`„${f.name}“ ist ein Scan ohne Text – zuerst öffnen und die Texterkennung (OCR) ausführen.`);
+    out.push({ name: f.name, text: t.slice(0, 20000) });
+  }
+  return out;
+}
 function examDialog() {
   commitEdit();
   const cards = (S.cards || []).length, ai = aiReady();
@@ -6789,9 +6802,11 @@ function examDialog() {
     <div class="frow"><label class="fld"><span>Fragen</span><select class="field" id="exN"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
     <label class="fld"><span>Zeit</span><select class="field" id="exT"><option value="0">ohne Limit</option><option value="10">10 Min.</option><option value="20" selected>20 Min.</option><option value="30">30 Min.</option><option value="45">45 Min.</option><option value="60">60 Min.</option><option value="90">90 Min.</option></select></label>
     ${ai ? '<label class="fld"><span>Fragen</span><select class="field" id="exMix"><option value="mix">gemischt</option><option value="mc">nur Multiple Choice</option><option value="open">nur offene Fragen</option></select></label><label class="fld"><span>Niveau</span><select class="field" id="exLvl"><option value="normal">Klausurniveau</option><option value="hard">anspruchsvoll</option><option value="easy">Grundlagen</option></select></label>' : ''}</div>
+    ${ai ? `<label class="fld"><span>Alte Klausuren als Vorbild (optional)</span><input class="field" type="file" id="exOld" accept="application/pdf,.pdf,.txt" multiple style="height:auto;padding:6px"></label><p class="note" style="margin:0">Die KI übernimmt Aufgabentypen, Formulierungen und Punkteverteilung der alten Klausuren und stellt neue Aufgaben zu deinem Stoff.${EXAM_OLD.length ? ` Zuletzt verwendet: ${EXAM_OLD.map(x => esc(x.name)).join(', ')}.` : ''}</p>` : ''}
     ${last.length ? `<p class="note" style="margin:6px 0 0">Zuletzt: ${last.map(x => `${new Date(x.at).toLocaleDateString('de-DE')} Note ${x.grade} (${x.pct} %)`).join(' · ')}</p>` : ''}`, 'Klausur erstellen', b => {
     const src = $('#exSrc', b).value, n = +$('#exN', b).value, mins = +$('#exT', b).value, mix = $('#exMix', b) ? $('#exMix', b).value : 'mc', lvl = $('#exLvl', b) ? $('#exLvl', b).value : 'normal', range = $('#exRange', b).value;
-    closeDlg(); examBuild({ src, n, mins, mix, lvl, range }); return false;
+    const oldF = $('#exOld', b) ? [...$('#exOld', b).files] : [];
+    closeDlg(); examBuild({ src, n, mins, mix, lvl, range, oldF }); return false;
   });
   $('#dlgBody').onchange = () => { $('#exRangeW').hidden = $('#exSrc').value !== 'range'; };
 }
@@ -6811,12 +6826,14 @@ async function examBuild(o) {
       if (o.src === 'marks') { for (const p of S.pages) { const m = p.annots.filter(a => a.t === 'mark' && a.text).map(a => a.text.trim()); if (m.length) text += `\n[Seite ${S.pages.indexOf(p) + 1}]\n` + m.join('\n'); } }
       else text = await docText(o.src === 'range' ? parseRange(o.range, S.pages.length).map(i => S.pages[i]) : S.pages);
       if (!text.trim()) throw new Error(o.src === 'marks' ? 'Keine Markierungen gefunden.' : 'Kein Text gefunden (bei Scans zuerst die Texterkennung ausführen).');
+      if (o.oldF && o.oldF.length) EXAM_OLD = await examOldText(o.oldF);
+      const style = EXAM_OLD.length ? `\n\nAlte Klausuren als VORBILD (nicht abschreiben!): Übernimm Aufgabentypen, Formulierungsstil, Verhältnis von Rechen- zu Wissensfragen, typische Operatoren (nenne, erläutere, berechne …) und Punkteverteilung. Stelle NEUE Aufgaben zum Stoff unten, mit anderen Zahlen und Beispielen. Wiederhole keine Aufgabe wörtlich.\n${EXAM_OLD.map(x => `=== ${x.name} ===\n${x.text}`).join('\n').slice(0, 30000)}\n\n=== STOFF ===\n` : '';
       const kinds = o.mix === 'mc' ? 'nur Multiple-Choice-Fragen' : o.mix === 'open' ? 'nur offene Fragen' : 'etwa zwei Drittel Multiple Choice und ein Drittel offene Fragen (Begriffe erklären, Zusammenhänge, kleine Rechnungen)';
       const lvl = { normal: 'auf dem Niveau einer Hochschulklausur', hard: 'anspruchsvoll, mit Transfer- und Anwendungsfragen', easy: 'zu den Grundlagen und Definitionen' }[o.lvl];
       const out = await AIX.ask({ instructions: `Du erstellst eine Probeklausur auf Deutsch ${lvl}. ${kinds}. Nur Inhalte aus dem Text. Antworte NUR mit einem JSON-Array ohne Codeblock. Formate:
 {"t":"mc","q":"Frage","o":["A","B","C","D"],"c":Index der richtigen Antwort (0-3),"s":Seitenzahl,"topic":"Thema in 1-3 Wörtern","x":"kurze Begründung"}
 {"t":"open","q":"Frage","a":"Musterlösung mit den erwarteten Kernpunkten","pts":Punkte 2-6,"s":Seitenzahl,"topic":"Thema in 1-3 Wörtern"}
-Genau ${o.n} Fragen. Falsche Antwortoptionen plausibel, gleich lang wie die richtige, Position der richtigen zufällig.`, messages: [{ role: 'user', text }], maxTokens: 6000 });
+Genau ${o.n} Fragen. Falsche Antwortoptionen plausibel, gleich lang wie die richtige, Position der richtigen zufällig.${EXAM_OLD.length ? ' Richte dich beim Stil nach den alten Klausuren; wenn die vor allem offene oder Rechenaufgaben enthalten, stelle entsprechend mehr offene Fragen.' : ''}`, messages: [{ role: 'user', text: style + text }], maxTokens: 6000 });
       qs = aiJson(out).filter(q => q && q.q && ((q.t === 'mc' && Array.isArray(q.o) && q.o.length >= 2 && q.c >= 0 && q.c < q.o.length) || (q.t === 'open' && q.a))).map(q => ({ ...q, pts: q.t === 'mc' ? 1 : Math.max(1, Math.min(10, +q.pts || 3)), pid: (S.pages[(+q.s || 1) - 1] || {}).id || null }));
       busy(false);
     } catch (e) { busy(false); toast(e.setup ? 'Bitte zuerst den KI-Assistenten einrichten.' : 'Klausur konnte nicht erstellt werden: ' + (e.message || e)); return; }
@@ -7194,6 +7211,7 @@ async function formulaTool() {
 /* ---------- 6. E-Rechnung ansehen ---------- */
 const EINV_NOTED = new Set();
 async function einvoiceCheck() {
+  if (window.WBLazy) await WBLazy.ready;
   if (!window.WBEInvoice || !S.pages.length) return;
   const src = S.sources.get(S.pages[0].src); if (!src || !src.pdf || EINV_NOTED.has(src.id)) return;
   EINV_NOTED.add(src.id);
@@ -7985,6 +8003,13 @@ function bindUI() {
   if (!window.WBAnki) hideAct('cardsx');
   if (!window.WBLedger || !LIB) hideAct('ledger');
   if (!LIB) hideAct('savever');
+  // 2.2: später geladene Module – Menüpunkte freischalten, sobald sie da sind
+  addEventListener('wb-lazy', () => {
+    const show = (k, ok) => { const m = $(`#menu [data-act="${k}"]`); if (m && ok) m.hidden = false; };
+    show('compare', !!window.WBCompare); ['convert', 'autotoc'].forEach(k => show(k, !!window.WBConvert)); show('cite', !!window.WBCite);
+    show('einvoice', !!window.WBEInvoice); show('mailmerge', !!(window.WBConvert && window.WBTools)); show('receipts', !!window.WBScan);
+    show('batch', !!window.WBBatch); show('pdfa', !!window.WBPdfA); show('asklib', !!(window.WBLibChat && LIB && window.WBSearch)); show('cardsx', !!window.WBAnki);
+  });
   if (!S.renderMode && !new URLSearchParams(location.search).get('share')) setTimeout(() => startTour(false), 1800);
   statsBind();
   viewer.addEventListener('pointermove', e => {

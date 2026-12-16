@@ -128,6 +128,33 @@
     if (data.note) notes.push(data.note);
     notes.push(data.formal ? 'Vielen Dank für Ihren Auftrag!' : 'Vielen Dank!');
     for (const n of notes) for (const ln of wrap(f, n, 10, width)) { if (y < 35 * MM) newPage(false); T(pg, ln, left, y, 10, f, C.ink); y -= 14; }
+    if (kind !== 'invoice' && data.accept !== false) {
+      // Annahme direkt in der PDF: Felder zum Ausfüllen und Unterschreiben (jedes PDF-Programm) und ein Mail-Link
+      if (y < 75 * MM) newPage(false);
+      y -= 10; L(pg, left, y + 14, right, y + 14, C.line || C.mute, 0.6);
+      T(pg, 'Auftragsbestätigung', left, y, 11, b, C.ink); y -= 15;
+      for (const ln of wrap(f, `Hiermit ${data.formal ? 'nehme ich / nehmen wir' : 'nehme ich'} das Angebot ${data.no} vom ${data.date} zum Gesamtbetrag von ${eur(net + tax)} an.`, 9.5, width)) { T(pg, ln, left, y, 9.5, f, C.ink); y -= 13; }
+      y -= 22;
+      const form = d.getForm(), PL = global.PDFLib, fw = (width - 12 * MM) / 3;
+      const field = (nm, x, w, label, sig) => {
+        const tf = form.createTextField(`annahme.${nm}`); tf.addToPage(pg, { x, y, width: w, height: 18, borderWidth: 0, backgroundColor: PL.rgb(0.96, 0.97, 1) });
+        if (sig) tf.enableMultiline();
+        L(pg, x, y, x + w, y, C.ink, 0.6); T(pg, label, x, y - 11, 8, f, C.mute);
+      };
+      field('name', left, fw, 'Name, Firma');
+      field('ort_datum', left + fw + 6 * MM, fw, 'Ort, Datum');
+      field('unterschrift', left + 2 * (fw + 6 * MM), fw, 'Unterschrift', true);
+      y -= 30;
+      if (P.email) {
+        const subj = encodeURIComponent(`Angebot ${data.no} angenommen`), bodyTxt = encodeURIComponent(`${data.formal ? 'Sehr geehrte Damen und Herren' : 'Hallo'},\n\nhiermit nehme${data.formal ? 'n wir' : ' ich'} das Angebot ${data.no} vom ${data.date} über ${eur(net + tax)} an.\n\n`);
+        const url = `mailto:${P.email}?subject=${subj}&body=${bodyTxt}`, lbl = '» Angebot per E-Mail annehmen', lw = b.widthOfTextAtSize(lbl, 10);
+        T(pg, lbl, left, y, 10, b, C.acc);
+        const PL2 = global.PDFLib, link = d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [left, y - 3, left + lw, y + 11], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PL2.PDFString.of(url) } }));
+        const ann = pg.node.lookup(PL2.PDFName.of('Annots')); if (ann) ann.push(link); else pg.node.set(PL2.PDFName.of('Annots'), d.context.obj([link]));
+        y -= 14; T(pg, 'oder unterschrieben zurücksenden', left, y, 8.5, f, C.mute); y -= 10;
+      }
+      form.updateFieldAppearances(f);
+    }
     d.setTitle(`${title} ${data.no}`); d.setAuthor(sender);
     return { bytes: await d.save(), name: `${title} ${data.no}${data.toName ? ' ' + data.toName : ''}`, total: net + tax, net, tax };
   }
@@ -307,6 +334,7 @@
   /* Assistent für Rechnung und Angebot */
   /* Rechnung/Angebot erzeugen (auch ohne Dialog, für wiederkehrende Rechnungen und „Angebot → Rechnung“) */
   async function create(kind, data, { eOn = false } = {}) {
+    if (global.WBLazy) await global.WBLazy.ready; // E-Rechnung/PDF-A werden später geladen
     const inv = kind === 'invoice', p = data.profile;
     const r = await invoicePdf(kind, data);
     if (inv && eOn && global.WBEInvoice && global.WBPdfA) {
@@ -324,7 +352,8 @@
   }
   /* Nächste Nummer ziehen und gleich vergeben (ohne Dialog) */
   function takeNo(kind) { const N = nextNo(kind); N.commit(); return N.no; }
-  function assistant(kind, pre = {}) {
+  async function assistant(kind, pre = {}) {
+    if (global.WBLazy) await global.WBLazy.ready;
     return new Promise(resolve => {
       const P = profile(), N = nextNo(kind), inv = kind === 'invoice';
       const L = global.WBLedger, CU = L && L.customers ? L.customers.list() : [];

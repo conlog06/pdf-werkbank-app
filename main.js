@@ -347,6 +347,19 @@ ipcMain.handle('cloud-secret', wrap(({ name, value, set }) => {
   if (set) { if (value) all[name] = value; else delete all[name]; writeSecret('cloud.bin', all); return {}; }
   return { value: all[name] || '' };
 }));
+/* ---------- Stundenplan abonnieren (2.2): Kalender-Link abrufen, den der Browser wegen CORS nicht laden darf ---------- */
+ipcMain.handle('fetch-text', wrap(async url => {
+  const u = new URL(String(url).replace(/^webcal:/i, 'https:'));
+  if (!/^https?:$/.test(u.protocol)) throw new Error('Nur http(s)-Links');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await net.fetch(u.href, { signal: ctl.signal, headers: { 'user-agent': 'PDF-Werkbank/' + app.getVersion(), accept: 'text/calendar, text/plain, */*' } });
+    if (!r.ok) throw new Error('Server antwortet mit ' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 5 * 1024 * 1024) throw new Error('Datei zu groß');
+    return buf.toString('utf8');
+  } finally { clearTimeout(t); }
+}));
 /* ---------- Rechnung per E-Mail (2.1): eigener Postausgang per SMTP, Zugangsdaten verschlüsselt ---------- */
 function smtpTransport(c) {
   const nodemailer = require('nodemailer');

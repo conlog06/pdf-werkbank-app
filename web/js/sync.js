@@ -40,6 +40,7 @@
     st.inited = true;
     const c = config();
     if (!c) { set('unconfigured'); return info(); }
+    if (!global.supabase && global.WBLazy) await global.WBLazy.load('js/vendor/supabase.js'); // erst bei Bedarf laden (2.2)
     if (!global.supabase || !global.supabase.createClient) { set('error', 'Die Sync-Bibliothek fehlt.'); return info(); }
     st.client = global.supabase.createClient(c.url, c.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pdfwb-auth', detectSessionInUrl: true, ...(global.wbDesktop ? { flowType: 'pkce' } : {}) } });
     try {

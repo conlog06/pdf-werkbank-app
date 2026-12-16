@@ -108,6 +108,9 @@ svg.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .oauthrow{display:flex;flex-direction:column;gap:8px}.btn.oauth{justify-content:center;width:100%}
 .dlg.wide.xwide,.dlg.xwide{width:min(920px,96vw);max-width:none}
 .ldtab tr.tot td{font-weight:600;background:var(--desk)}.txnotes{margin:8px 0;padding-left:18px}.txnotes li{margin:3px 0}
+.unibar.timer.on{padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft)}.tclock{font:600 20px var(--f-mono,monospace);font-variant-numeric:tabular-nums}.ldtiles .btn.sm{margin-top:6px}
+.lplan{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:46vh;overflow:auto}.lday{border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}.lday.today{border-color:var(--accent)}
+.lit{display:flex;gap:6px;align-items:flex-start;border-left:3px solid var(--mc);background:var(--desk);border-radius:6px;padding:4px 6px;font-size:12.5px;line-height:1.3;cursor:pointer}.lit small{display:block;color:var(--muted);font-size:10.5px}.lit.exam{background:color-mix(in srgb,var(--danger) 12%,var(--desk));font-weight:600}.lit.rev{font-style:italic}
 .unibar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .unistrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--mc);border-radius:12px;background:var(--raise);font-size:13.5px}.unistrip>span{flex:1;min-width:200px}.unistrip .ico{width:18px;height:18px;color:var(--mc)}
 .unitab .in{height:30px;padding:3px 7px;font-size:13px;min-width:0;width:100%}.unitab .num{width:62px}.unitab td:first-child{display:flex;align-items:center;gap:6px;min-width:180px}.unitab input[type=datetime-local]{width:190px}.mdot{width:10px;height:10px;border-radius:50%;background:var(--mc);flex:none}
@@ -407,7 +410,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
       <div class="seg" role="group" aria-label="Ansicht"><button class="ibtn" id="vGrid" aria-label="Kacheln" title="Kacheln"></button><button class="ibtn" id="vList" aria-label="Liste" title="Liste"></button></div>
       <button class="btn" id="selectBtn"><span id="selIco"></span><span class="lbl">Auswählen</span></button>
       <button class="btn primary" id="newBtn"><span id="newIco"></span><span class="lbl">Neu</span></button>
-      <input type="file" id="fileIn" accept="application/pdf,.pdf,.werkbank,application/x-pdf-werkbank" multiple hidden>
+      <input type="file" id="fileIn" accept="application/pdf,.pdf,.werkbank,.lernmodul,application/x-pdf-werkbank" multiple hidden>
     </header>
     <section class="content" id="content" tabindex="-1"></section>
   </main>
@@ -418,24 +421,18 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/lazy.js"></script>
+<script>WBLazy.later(["js/compare.js", "js/cite.js", "js/pdfa.js", "js/einvoice.js", "js/convert.js", "js/batch.js", "js/libchat.js", "js/vendor/qrcode.js"]);</script>
 <script src="js/i18n.js"></script>
-<script src="js/vendor/supabase.js"></script>
 <script src="js/decrypt.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/gdrive.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/tools.js"></script>
-<script src="js/compare.js"></script>
 <script src="js/tasks.js"></script>
 <script src="js/templates.js"></script>
-<script src="js/cite.js"></script>
-<script src="js/pdfa.js"></script>
-<script src="js/einvoice.js"></script>
-<script src="js/convert.js"></script>
 <script src="js/stats.js"></script>
-<script src="js/batch.js"></script>
-<script src="js/libchat.js"></script>
 <script src="js/ledger.js"></script>
 <script src="js/uni.js"></script>
 <script src="js/search.js"></script>
@@ -443,7 +440,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 <script src="js/report.js"></script>
 <script src="js/photos.js"></script>
 <script src="js/wbfile.js"></script>
-<script src="js/vendor/qrcode.js"></script>
 <script src="js/share.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/palette.js"></script>

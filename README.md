@@ -40,6 +40,18 @@ Der Abgleich nutzt ein kostenloses [Supabase](https://supabase.com)-Projekt. Die
 
 Schritte im [README der Webversion](https://github.com/conlog06/pdf-werkbank#google-drive-automatisches-backup). Für die App zusätzlich den Clientschlüssel des Desktop-Clients hier im Repo unter *Settings → Secrets and variables → Actions → New repository secret* als **`GOOGLE_DESKTOP_SECRET`** speichern. Der Build setzt ihn ein.
 
+## iPhone und iPad
+
+Ab 2.2 baut die CI zusätzlich eine iOS-App (`PDF-Werkbank-<Version>-iOS-unsigniert.ipa` im Release). Sie ist **nicht signiert** und lässt sich deshalb nicht direkt installieren:
+
+- **Ohne Kosten:** mit [Sideloadly](https://sideloadly.io) oder AltStore und deiner Apple-ID auf das eigene Gerät laden. Mit einer kostenlosen Apple-ID läuft die App 7 Tage, danach neu aufspielen.
+- **Dauerhaft / für andere:** Apple Developer Program (99 $/Jahr) – dann über TestFlight oder den App Store verteilen. Dafür müssten noch Zertifikat und Provisioning-Profil als Secrets in die CI.
+- **Einfachste Variante:** die Web-App in Safari öffnen und „Zum Home-Bildschirm“ wählen; sie läuft im Vollbild, offline und mit Apple Pencil.
+
+## Stundenplan-Abo
+
+Die Desktop-App holt Kalender-Links (iCal/webcal) selbst ab (`fetch-text` im Hauptprozess, nur http/https, höchstens 5 MB), weil Hochschulserver das Abrufen aus dem Browser meist sperren. Android nutzt dafür CapacitorHttp.
+
 ## Rechnungen per E-Mail (SMTP)
 
 Ab 2.1 verschickt die App Rechnungen und Angebote direkt (Bibliothek › Rechnungen › Senden). Postausgang einmal einrichten: Server, Port (587 mit STARTTLS oder 465 mit SSL), Benutzer, Passwort. Bei Gmail, GMX, WEB.DE und Outlook ein **App-Passwort** verwenden. Die Zugangsdaten liegen verschlüsselt im Schlüsselbund bzw. in der Windows-Anmeldeverwaltung (`smtp.bin`, Electron `safeStorage`). Auf Wunsch geht eine Kopie per BCC an dich.

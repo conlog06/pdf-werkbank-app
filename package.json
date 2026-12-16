@@ -1,7 +1,7 @@
 {
   "name": "pdf-werkbank-app",
   "productName": "PDF Werkbank",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "PDF Werkbank als Desktop-App für Windows und macOS: Bibliothek mit Ordnern, PDF-Editor und Abgleich mit der Webseite.",
   "main": "main.js",
   "author": "Constantin Loggen <scrabby8@gmail.com>",
@@ -26,6 +26,7 @@
     "@capacitor/cli": "8.6.0",
     "@capacitor/core": "8.6.0",
     "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.0",
     "@capacitor/local-notifications": "8.3.0",
     "@capacitor/share": "8.0.3",
     "@tesseract.js-data/deu": "1.0.0",

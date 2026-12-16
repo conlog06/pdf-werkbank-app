@@ -183,5 +183,88 @@
     d.setTitle(`Ausfüllhilfe Anlage EÜR ${a.year}`); d.setCreator('PDF Werkbank');
     return d.save();
   }
-  global.WBLedger = { customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
+
+  /* ---------- 2.2: Kontoauszug abgleichen ----------
+   * Liest CSV-Exporte deutscher Banken (Sparkasse, Volksbank, DKB, ING, Commerzbank, N26, PayPal …) und CAMT.053/052 (XML).
+   * Gibt Zahlungseingänge zurück; match() schlägt die passende offene Rechnung vor (Rechnungsnummer im Verwendungszweck,
+   * sonst gleicher Betrag + Name). Es wird nichts automatisch gebucht. */
+  const num = v => { let t = String(v == null ? '' : v).replace(/[^\d,.\-+]/g, ''); if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/,/g, ''); const n = parseFloat(t); return isFinite(n) ? n : NaN; };
+  function splitCsv(text) {
+    const lines = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
+    const head = lines.slice(0, 15).join('\n'), sep = (head.match(/;/g) || []).length >= (head.match(/,/g) || []).length / 2 ? ';' : (head.match(/\t/g) || []).length > 3 ? '\t' : ',';
+    const rows = []; let cur = [], f = '', q = false;
+    const src = lines.join('\n');
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (q) { if (c === '"') { if (src[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === sep) { cur.push(f); f = ''; } else if (c === '\n') { cur.push(f); rows.push(cur); cur = []; f = ''; } else f += c;
+    }
+    if (f || cur.length) { cur.push(f); rows.push(cur); }
+    return rows.filter(r => r.some(x => x.trim()));
+  }
+  function parseBank(text, name = '') {
+    const t = String(text);
+    if (/<Document[\s>][\s\S]*camt\.05[23]/i.test(t) || /<BkToCstmrStmt|<BkToCstmrAcctRpt/.test(t)) {
+      const doc = new DOMParser().parseFromString(t, 'application/xml'), out = [];
+      const q = (el, tag) => { const x = el.getElementsByTagNameNS('*', tag)[0]; return x ? x.textContent.trim() : ''; };
+      for (const e of doc.getElementsByTagNameNS('*', 'Ntry')) {
+        const amt = parseFloat(q(e, 'Amt')), cd = q(e, 'CdtDbtInd'), date = q(e, 'BookgDt') || q(e, 'ValDt');
+        const ustrd = [...e.getElementsByTagNameNS('*', 'Ustrd')].map(x => x.textContent.trim()).join(' ');
+        const who = cd === 'CRDT' ? (e.getElementsByTagNameNS('*', 'Dbtr')[0] ? q(e.getElementsByTagNameNS('*', 'Dbtr')[0], 'Nm') : '') : '';
+        out.push({ date: pDate(date.slice(0, 10)) || null, amount: cd === 'DBIT' ? -amt : amt, who, text: ustrd || q(e, 'AddtlNtryInf') });
+      }
+      return out;
+    }
+    const rows = splitCsv(t);
+    const hi = rows.findIndex(r => r.some(c => /betrag|amount|umsatz/i.test(c)) && r.some(c => /datum|date|buchung|valuta/i.test(c)));
+    if (hi < 0) throw new Error('Spalten nicht erkannt – erwartet: Datum, Betrag, Verwendungszweck.');
+    const H = rows[hi].map(h => h.toLowerCase().trim());
+    const col = (...re) => { for (const r of re) { const i = H.findIndex(h => r.test(h)); if (i >= 0) return i; } return -1; };
+    const iDate = col(/^buchungstag$/, /^buchungsdatum$/, /buchung/, /^datum$/, /date/, /valuta|wertstellung/);
+    const iAmt = col(/^betrag \(?(eur|€)/, /^betrag$/, /betrag/, /amount/, /umsatz/), iIn = col(/eingang|haben|gutschrift/), iOut = col(/ausgang|soll|belastung/);
+    const iText = col(/verwendungszweck/, /buchungstext|beschreibung|reference|description|zahlungsreferenz/);
+    const iWho = col(/auftraggeber|zahlungspflichtige|beguenstigter|begünstigter|empfänger|name|payer|partner|gegenkonto.*name/);
+    const out = [];
+    for (const r of rows.slice(hi + 1)) {
+      let amount = iAmt >= 0 ? num(r[iAmt]) : NaN;
+      if (!isFinite(amount) && (iIn >= 0 || iOut >= 0)) amount = (num(r[iIn]) || 0) - Math.abs(num(r[iOut]) || 0);
+      const date = pDate((r[iDate] || '').replace(/^(\d{2}\.\d{2}\.)(\d{2})$/, '$120$2'));
+      if (!isFinite(amount) || !date) continue;
+      out.push({ date, amount, who: iWho >= 0 ? (r[iWho] || '').trim() : '', text: [iText >= 0 ? r[iText] : '', ...r.filter((c, k) => k !== iText && k !== iWho && /RE|Rechnung|Inv/i.test(c))].join(' ').replace(/\s+/g, ' ').trim() });
+    }
+    return out;
+  }
+  const normNo = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  function matchBank(tx) {
+    const open = load().filter(i => !i.paid), res = [];
+    for (const t of tx.filter(x => x.amount > 0)) {
+      const hay = normNo(t.text + ' ' + t.who);
+      let inv = open.find(i => normNo(i.no).length >= 3 && hay.includes(normNo(i.no))), why = inv ? 'Rechnungsnummer im Verwendungszweck' : '';
+      if (!inv) { const same = open.filter(i => Math.abs((+i.total || 0) - t.amount) < 0.005); const byName = same.find(i => { const n = String(i.customer || '').toLowerCase().split(/\s+/).filter(w => w.length > 3); return n.some(w => (t.who + ' ' + t.text).toLowerCase().includes(w)); }); inv = byName || (same.length === 1 ? same[0] : null); why = inv ? (byName ? 'Betrag und Name' : 'gleicher Betrag') : ''; }
+      if (inv && Math.abs((+inv.total || 0) - t.amount) > 0.005) why += ` – Betrag weicht ab (${eur(t.amount)} statt ${eur(inv.total)})`;
+      res.push({ tx: t, inv: inv || null, why, sure: !!inv && /Rechnungsnummer|Name/.test(why) && !/weicht/.test(why) });
+    }
+    // dieselbe Rechnung nicht doppelt vorschlagen
+    const seen = new Set(); res.forEach(r => { if (r.inv) { if (seen.has(r.inv.no)) { r.inv = null; r.why = ''; r.sure = false; } else seen.add(r.inv.no); } });
+    return res;
+  }
+  /* ---------- 2.2: Stundenerfassung ---------- */
+  const TM = store('pdfwb.times');
+  const times = {
+    list: () => TM.all().sort((a, b) => b.start - a.start),
+    running: () => TM.all().find(t => !t.end) || null,
+    start(o) { const l = TM.all(); l.forEach(t => { if (!t.end) t.end = Date.now(); }); const x = { id: id(), start: Date.now(), end: null, cid: o.cid || null, project: o.project || '', note: o.note || '', rate: +o.rate || 0, billed: null }; l.push(x); TM.put(l); return x; },
+    stop() { const l = TM.all(), r = l.find(t => !t.end); if (r) { r.end = Date.now(); if (r.end - r.start < 60000) { TM.put(l.filter(t => t !== r)); return null; } TM.put(l); } return r || null; },
+    save(t) { const l = TM.all(), i = l.findIndex(x => x.id === t.id); if (i < 0) l.push({ id: id(), billed: null, ...t }); else l[i] = { ...l[i], ...t }; TM.put(l); },
+    remove: tid => TM.put(TM.all().filter(t => t.id !== tid)),
+    hours: t => Math.round(((t.end || Date.now()) - t.start) / 36e5 * 4) / 4, // auf Viertelstunden
+    /* offene Zeiten eines Kunden als Rechnungspositionen, je Projekt und Stundensatz eine Zeile */
+    items(cid) {
+      const g = new Map();
+      for (const t of TM.all().filter(x => x.end && !x.billed && (x.cid || null) === (cid || null))) { const k = (t.project || 'Arbeitszeit') + '|' + (t.rate || 0); const e = g.get(k) || { project: t.project || 'Arbeitszeit', rate: t.rate || 0, h: 0, ids: [], from: t.start, to: t.end }; e.h += times.hours(t); e.ids.push(t.id); e.from = Math.min(e.from, t.start); e.to = Math.max(e.to, t.end); g.set(k, e); }
+      return [...g.values()].map(e => ({ desc: `${e.project} (${de(e.from)}${de(e.from) !== de(e.to) ? ' – ' + de(e.to) : ''})`, qty: String(e.h).replace('.', ','), unit: 'Std.', price: String(e.rate.toFixed(2)).replace('.', ','), ids: e.ids }));
+    },
+    markBilled(ids, no) { const l = TM.all(); l.forEach(t => { if (ids.includes(t.id)) t.billed = no; }); TM.put(l); },
+  };
+  global.WBLedger = { parseBank, matchBank, times, customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
 })(window);

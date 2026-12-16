@@ -160,7 +160,7 @@
     const out = [], t = Date.now(), r = D.rem || {};
     if (r.daily) {
       const [h, mi] = String(r.time || '18:00').split(':').map(Number);
-      for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); d.setHours(h, mi || 0, 0, 0); if (+d > t) out.push({ id: 1000 + i, at: +d, title: 'Zeit zum Lernen', body: dailyText() }); }
+      for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); d.setHours(h, mi || 0, 0, 0); if (+d > t) out.push({ id: 1000 + i, at: +d, title: 'Zeit zum Lernen', body: dailyText(+d) }); }
     }
     if (r.exams) upcomingExams(60).forEach((x, i) => {
       const name = x.mod ? x.mod.name : x.title || 'Prüfung';
@@ -169,7 +169,8 @@
     if (r.lectures) list(t, t + 7 * DAY).filter(e => !e.allDay && !e.exam).slice(0, 40).forEach((e, i) => { if (e.at - 10 * 6e4 > t) out.push({ id: 3000 + i, at: e.at - 10 * 6e4, title: `Gleich: ${e.title}`, body: [new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), e.room].filter(Boolean).join(' · ') }); });
     return out.sort((a, b) => a.at - b.at);
   };
-  function dailyText() {
+  function dailyText(at = Date.now()) {
+    try { const day = schedule().find(x => x.day === dayKey(at)), tp = day ? day.items.filter(i => i.unit) : []; if (tp.length) return 'Heute dran: ' + tp.slice(0, 3).map(i => `${i.mod.name} – ${i.unit.t}`).join(', ') + (tp.length > 3 ? ` und ${tp.length - 3} weitere` : ''); } catch (e) { /* egal */ }
     const ex = upcomingExams(30)[0];
     if (ex) { const d = Math.ceil((ex.at - Date.now()) / DAY); return `Noch ${d} ${d === 1 ? 'Tag' : 'Tage'} bis ${ex.mod ? ex.mod.name : ex.title}. Fällige Karten wiederholen?`; }
     return 'Fällige Lernkarten und Aufgaben warten in der Bibliothek.';
@@ -213,10 +214,67 @@
     } catch (e) { console.warn('Benachrichtigung', e); }
   }
 
+
+  /* ---------- 2.2: Lernplan bis zur Prüfung ----------
+   * D.plans[modId] = { units: [{ t, done }] }  D.learn = { days: [1..7 Mo–So], review: Tage vor der Prüfung, perDay: max. Einheiten }
+   * schedule() verteilt die offenen Einheiten jedes Moduls gleichmäßig auf die Lerntage bis zur Prüfung
+   * (letzte Tage = Wiederholung) und mischt die Module. Ergebnis wird nicht gespeichert, nur berechnet. */
+  const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const learnCfg = () => Object.assign({ days: [1, 2, 3, 4, 5, 6], review: 2, perDay: 4 }, D.learn || {});
+  function setUnits(modId, units) { D.plans = D.plans || {}; const old = (D.plans[modId] || {}).units || []; D.plans[modId] = { units: units.map(t => ({ t, done: !!(old.find(u => u.t === t) || {}).done })) }; save(); }
+  function toggleUnit(modId, idx) { const u = ((D.plans || {})[modId] || {}).units || []; if (u[idx]) { u[idx].done = !u[idx].done; u[idx].at = Date.now(); save(); } }
+  function schedule(from = Date.now()) {
+    const cfg = learnCfg(), out = new Map(), today = new Date(from); today.setHours(0, 0, 0, 0);
+    const add = (k, e) => { if (!out.has(k)) out.set(k, []); out.get(k).push(e); };
+    for (const m of D.modules) {
+      const plan = (D.plans || {})[m.id]; if (!plan || !m.exam || m.exam < +today) continue;
+      const open = plan.units.map((u, i) => ({ ...u, i })).filter(u => !u.done);
+      const examDay = new Date(m.exam); examDay.setHours(0, 0, 0, 0);
+      const days = [];
+      for (let t = +today; t < +examDay; t += DAY) { const d = new Date(t); const wd = d.getDay() || 7; if (cfg.days.includes(wd)) days.push(+d); }
+      const rev = Math.min(cfg.review, Math.max(0, days.length - 1)), learn = days.slice(0, days.length - rev), revDays = days.slice(days.length - rev);
+      if (!learn.length && open.length) open.forEach(u => add(dayKey(today), { mod: m, unit: u, late: true }));
+      else open.forEach((u, k) => add(dayKey(learn[Math.floor(k * learn.length / open.length)]), { mod: m, unit: u }));
+      revDays.forEach(t => add(dayKey(t), { mod: m, review: true }));
+      add(dayKey(examDay), { mod: m, exam: true });
+    }
+    return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, items]) => ({ day: k, at: +new Date(k + 'T00:00:00'), items }));
+  }
+  function todayPlan() { const k = dayKey(Date.now()); const d = schedule().find(x => x.day === k); return d ? d.items : []; }
+  function progress(modId) { const u = ((D.plans || {})[modId] || {}).units || []; return { done: u.filter(x => x.done).length, all: u.length }; }
+  /* Lernplan als Kalenderdatei (ganztägige Termine) */
+  function planIcs() {
+    const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n'), st = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const ev = schedule().map(d => { const x = new Date(d.at), y = new Date(d.at + DAY), f = t => `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}`;
+      const lines = d.items.map(i => i.exam ? `Prüfung ${i.mod.name}` : i.review ? `Wiederholung ${i.mod.name}` : `${i.mod.name}: ${i.unit.t}`);
+      return ['BEGIN:VEVENT', `UID:lernplan-${d.day}@pdf-werkbank`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${f(x)}`, `DTEND;VALUE=DATE:${f(y)}`, `SUMMARY:${esc(lines.length === 1 ? lines[0] : `Lernen: ${lines.length} Einheiten`)}`, `DESCRIPTION:${esc(lines.join('\n'))}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'].join('\r\n'); });
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDF Werkbank//Lernplan//DE', 'X-WR-CALNAME:Lernplan', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  }
+
+  /* ---------- 2.2: Stundenplan abonnieren (Kalender-Link aus LSF, HISinOne, Stud.IP, Outlook, Google) ----------
+   * Im Browser verhindern die meisten Hochschulserver das Abrufen (CORS); Desktop- und Android-App holen den Link selbst. */
+  async function fetchText(url) {
+    url = String(url).trim().replace(/^webcal:/i, 'https:');
+    if (!/^https?:\/\//i.test(url)) throw new Error('Bitte einen Link mit https:// oder webcal:// eintragen.');
+    if (global.wbDesktop && global.wbDesktop.fetchText) return global.wbDesktop.fetchText(url);
+    const CH = global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.CapacitorHttp;
+    if (CH) { const r = await CH.get({ url, responseType: 'text' }); if (r.status >= 400) throw new Error('Server antwortet mit ' + r.status); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }
+    let r;
+    try { r = await fetch(url, { cache: 'no-store' }); } catch (e) { throw new Error('Der Server erlaubt das Abrufen aus dem Browser nicht. In der Desktop- oder Android-App klappt es, sonst die .ics-Datei herunterladen und einlesen.'); }
+    if (!r.ok) throw new Error('Server antwortet mit ' + r.status);
+    return r.text();
+  }
+  async function subscribe(url) { const t = await fetchText(url); const res = importIcs(t); D.icsUrl = String(url).trim(); D.icsAt = Date.now(); save(); return res; }
+  async function refreshSub(force) {
+    if (!D.icsUrl || (!force && D.icsAt && Date.now() - D.icsAt < 6 * 36e5)) return null;
+    try { const res = importIcs(await fetchText(D.icsUrl)); D.icsAt = Date.now(); D.icsErr = null; save(); return res; }
+    catch (e) { D.icsErr = e.message; save(); return null; }
+  }
   global.WBUni = {
+    setUnits, toggleUnit, schedule, todayPlan, progress, planIcs, learnCfg, subscribe, refreshSub, fetchText, dayKey,
     data: () => D, save, onChange: f => subs.push(f), semesterFor, addSemester, addModule, updModule, delModule,
     average, pGrade, parseIcs, importIcs, linkTitle, list, week, now, upcomingExams, moduleForTitle, norm, reminders,
     current: () => D.semesters.find(s => s.id === D.cur) || null,
   };
-  if (global.document) setTimeout(() => reminders.sync(), 2500);
+  if (global.document) setTimeout(() => { reminders.sync(); refreshSub(false); }, 2500);
 })(window);
