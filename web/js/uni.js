@@ -270,7 +270,41 @@
     try { const res = importIcs(await fetchText(D.icsUrl)); D.icsAt = Date.now(); D.icsErr = null; save(); return res; }
     catch (e) { D.icsErr = e.message; save(); return null; }
   }
+
+  /* ---------- 2.3: Notenrechner ----------
+   * Welche Durchschnittsnote brauche ich in den noch offenen Modulen (ohne Note), um insgesamt target zu erreichen?
+   * Gewichtung nach ECTS; die Endnote wird (wie meist in Prüfungsordnungen) nach der ersten Nachkommastelle abgeschnitten,
+   * deshalb zählt alles unter target + 0,1. */
+  function needed(target, mods = D.modules) {
+    const t = pGrade(target); if (t == null) return null;
+    let s = 0, w = 0, open = 0;
+    for (const m of mods) { const g = pGrade(m.grade), e = +m.ects || 0; if (g != null && g <= 4) { s += g * e; w += e; } else if (g == null && !m.passed) open += e; }
+    if (!open) return { open: 0, need: null, possible: (w ? s / w : 5) < t + 0.1 };
+    const limit = t + 0.0999; // 2,0 erreicht man noch mit 2,0999…
+    const need = (limit * (w + open) - s) / open;
+    return { open, need: Math.floor(need * 10) / 10, possible: need >= 1, easy: need > 4 };
+  }
+
+  /* ---------- 2.3: Daten für das Android-Widget „Heute“ (Capacitor Preferences → SharedPreferences) ---------- */
+  function widgetData() {
+    const t = Date.now(), hm = x => new Date(x).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const end = new Date(); end.setHours(23, 59, 59, 999);
+    const lec = list(t - 90 * 6e4, +end).filter(e => !e.allDay && e.end > t)[0];
+    const tp = todayPlan().filter(i => i.unit || i.review);
+    const ex = upcomingExams(60)[0], dd = ex ? Math.ceil((ex.at - t) / DAY) : 0;
+    return { at: t, next: lec ? `${lec.at <= t ? 'Jetzt' : hm(lec.at)}: ${lec.title}${lec.room ? ' · ' + lec.room : ''}` : 'Keine Vorlesung mehr heute',
+      learn: tp.map(i => i.review ? `Wiederholen: ${i.mod.name}` : `${i.mod.name} – ${i.unit.t}`), learnEmpty: 'Heute nichts im Lernplan',
+      exam: ex ? `Prüfung ${ex.mod ? ex.mod.name : ex.title || ''} ${dd <= 0 ? 'heute' : dd === 1 ? 'morgen' : `in ${dd} Tagen`}` : '' };
+  }
+  async function widgetSync() {
+    const PR = global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.Preferences; if (!PR) return;
+    try { await PR.set({ key: 'wb.widget', value: JSON.stringify(widgetData()) }); } catch (e) { /* egal */ }
+  }
+  subs.push(() => widgetSync());
+  if (global.document) { setTimeout(widgetSync, 3000); setInterval(widgetSync, 15 * 6e4); }
   global.WBUni = {
+    widgetData, widgetSync,
+    needed,
     setUnits, toggleUnit, schedule, todayPlan, progress, planIcs, learnCfg, subscribe, refreshSub, fetchText, dayKey,
     data: () => D, save, onChange: f => subs.push(f), semesterFor, addSemester, addModule, updModule, delModule,
     average, pGrade, parseIcs, importIcs, linkTitle, list, week, now, upcomingExams, moduleForTitle, norm, reminders,

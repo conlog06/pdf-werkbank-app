@@ -6111,7 +6111,7 @@ function studyOverlay(mode = 'learn') {
     }
     const c = queue[i], n = c.pid ? pageNo(c.pid) : null;
     if (mode === 'quiz' && !curOpts) curOpts = opts(c);
-    el.innerHTML = `<div class="sbox"><header><b>${mode === 'quiz' ? 'Quiz' : 'Lernen'}</b><span class="note">${i + 1} / ${queue.length}</span><span class="grow"></span>${n ? `<button class="btn" data-s="page">Seite ${n}</button>` : ''}<button class="ibtn" data-s="edit" title="Karte bearbeiten">${icon('edittext')}</button><button class="ibtn" data-s="close" title="Beenden (Esc)">✕</button></header>
+    el.innerHTML = `<div class="sbox"><header><b>${mode === 'quiz' ? 'Quiz' : 'Lernen'}</b><span class="note">${i + 1} / ${queue.length}</span><span class="grow"></span>${n ? `<button class="btn" data-s="page">Seite ${n}</button>` : ''}${queue[i].rec && (S.recs || []).some(x => x.id === queue[i].rec) ? `<button class="btn" data-s="hear" title="Die Stelle in der Aufnahme anhören">${icon('play')}Anhören</button>` : ''}<button class="ibtn" data-s="edit" title="Karte bearbeiten">${icon('edittext')}</button><button class="ibtn" data-s="close" title="Beenden (Esc)">✕</button></header>
       <div class="sprog"><i style="width:${i / queue.length * 100}%"></i></div>
       <div class="scard"><div class="sq">${esc(c.front)}</div>${mode === 'quiz'
         ? `<div class="sopts">${curOpts.map((o, k) => `<button class="sopt${pick != null ? (o === c.back ? ' ok' : k === pick ? ' bad' : '') : ''}" data-o="${k}" ${pick != null ? 'disabled' : ''}><kbd>${k + 1}</kbd>${esc(o)}</button>`).join('')}</div>${pick != null ? '<button class="btn primary snext" data-s="next">Weiter (Leertaste)</button>' : ''}`
@@ -6160,6 +6160,7 @@ function studyOverlay(mode = 'learn') {
     else if (s.dataset.s === 'next') next();
     else if (s.dataset.s === 'page') { const c = queue[i]; close(); scrollToPage(pageNo(c.pid) - 1); if (c.src) setTimeout(() => gotoAnnot(c.src), 150); }
     else if (s.dataset.s === 'edit') { const c = S.cards.find(x => x.id === queue[i].id); if (c) { close(); cardDialog(c); } }
+    else if (s.dataset.s === 'hear') { const c = queue[i]; openPlayer(c.rec, c.recT || 0); }
   });
   render();
 }
@@ -7623,8 +7624,11 @@ function transcriptDialog(rid) {
     else if (x.dataset.tx === 'cards') {
       closeDlg(); busy(true, 'Die KI erstellt Lernkarten …');
       try {
-        const out = await AIX.ask({ instructions: 'Erstelle aus dem Vorlesungstranskript 8–15 Lernkarten auf Deutsch (Begriffe, Definitionen, Zusammenhänge). Antworte NUR mit JSON: [{"q":"Frage","a":"Antwort"}].', messages: [{ role: 'user', text: full.slice(0, 50000) }], maxTokens: 3000 });
-        const add = aiJson(out).filter(c => c.q && c.a).map(c => ({ id: uid('c'), front: c.q, back: c.a, ai: true, due: Date.now(), created: Date.now(), rec: r.id }));
+        // mit Zeitmarken, damit jede Karte zur passenden Stelle der Aufnahme springen kann (2.3)
+        const stamped = segs.map(s => `[${Math.round(s.t / 1000)}] ${s.text}`).join('\n').slice(0, 50000);
+        const out = await AIX.ask({ instructions: 'Erstelle aus dem Vorlesungstranskript 8–15 Lernkarten auf Deutsch (Begriffe, Definitionen, Zusammenhänge). Jede Zeile beginnt mit [Sekunde]. Gib zu jeder Karte die Sekunde an, an der das Thema erklärt wird. Antworte NUR mit JSON: [{"q":"Frage","a":"Antwort","t":123}].', messages: [{ role: 'user', text: stamped }], maxTokens: 3500 });
+        const known = new Set((S.cards || []).map(c => c.front.trim().toLowerCase()));
+        const add = aiJson(out).filter(c => c.q && c.a && !known.has(String(c.q).trim().toLowerCase())).map(c => ({ id: uid('c'), front: c.q, back: c.a, ai: true, due: Date.now(), created: Date.now(), rec: r.id, recT: isFinite(+c.t) ? Math.max(0, +c.t * 1000 - 3000) : 0 }));
         pushHist(); S.cards = [...(S.cards || []), ...add]; markDirty(); renderLearn(); busy(false); toast(`${add.length} Lernkarten aus der Vorlesung`); setSideTab && setSideTab('learn');
       } catch (er) { busy(false); toast('Lernkarten fehlgeschlagen: ' + (er.message || er)); }
     }

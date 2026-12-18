@@ -310,5 +310,7 @@
     try { if (!global.WBSync || !global.WBSync.ready()) return null; const sh = await findShare(await client(), docId); return sh ? sh.token : null; } catch (e) { return null; }
   }
   function setName(n) { me.name = String(n || '').trim().slice(0, 40); lsSet('pdfwb.share.name', me.name); }
-  global.WBShare = { connect, merge, ownerDialog, tokenForDoc, linkOf, qrSVG, me, setName };
+  /* vorhandenen Link nehmen oder neuen anlegen (Lerngruppe, 2.3) */
+  async function ensureShare(item, mode = 'edit') { const c = await client(); if (!global.WBSync.ready()) throw new Error('Zum Teilen bitte unten links unter „Sync“ anmelden.'); const f = await findShare(c, item.id); return f ? f.token : (await createShare(item, mode)).token; }
+  global.WBShare = { ensureShare, connect, merge, ownerDialog, tokenForDoc, linkOf, qrSVG, me, setName };
 })(window);

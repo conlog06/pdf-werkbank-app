@@ -752,6 +752,13 @@ body:not(.present) #presNum{display:none}
   .top .grp{gap:2px}
 }
 @media (max-width:400px){ .top .brand{display:none} }
+/* 2.3: Barrierefreiheit – höherer Kontrast, wenn im System eingestellt */
+@media (prefers-contrast: more){
+  :root{--line:#6b7383;--muted:#3a4150;--faint:#3a4150}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--line:#9aa3b2;--muted:#d2d7df;--faint:#d2d7df}}
+  :root[data-theme="dark"]{--line:#9aa3b2;--muted:#d2d7df;--faint:#d2d7df}
+  :focus-visible{outline:3px solid var(--accent)!important;outline-offset:2px}
+}
 </style>
 </head>
 <body>
@@ -800,7 +807,7 @@ body:not(.present) #presNum{display:none}
       <button class="ibtn" id="btnMore" title="Weitere Funktionen" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false"><i data-i="more"></i></button>
       <div class="menu" id="menu" role="menu" hidden>
         <button role="menuitem" data-act="tools" class="mtools"><i data-i="grid"></i><span>Alle Werkzeuge …</span></button>
-        <div class="mg" data-g="file"><button type="button" class="mgh" aria-expanded="false"><i data-i="open"></i><span>Datei</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="file" role="group" aria-label="Datei"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="open"></i><span>Datei</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="new">Neues Dokument …</button>
         <button role="menuitem" data-act="template">Neu aus Vorlage (Rechnung, Planer …) …</button>
         <button role="menuitem" data-act="open" class="m-only">PDF öffnen …</button>
@@ -821,14 +828,14 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="batch">Stapelverarbeitung …</button>
         <button role="menuitem" data-act="tolib" id="mToLib" hidden>In die Bibliothek übernehmen</button>
         </div></div>
-        <div class="mg" data-g="share"><button type="button" class="mgh" aria-expanded="false"><i data-i="users"></i><span>Teilen</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="share" role="group" aria-label="Teilen"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="users"></i><span>Teilen</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="collab" id="mCollab">Gemeinsam bearbeiten (Link) …</button>
         <button role="menuitem" data-act="share" hidden>Teilen …</button>
         <button role="menuitem" data-act="marks">Markierungen und Kommentare als Text …</button>
         <button role="menuitem" data-act="png">Seite als Bild speichern (PNG)</button>
         <button role="menuitem" data-act="txt">Text exportieren (TXT)</button>
         </div></div>
-        <div class="mg" data-g="insert"><button type="button" class="mgh" aria-expanded="false"><i data-i="insert"></i><span>Einfügen</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="insert" role="group" aria-label="Einfügen"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="insert"></i><span>Einfügen</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="field">Formularfeld …</button>
         <button role="menuitem" data-act="detectfields">Formular automatisch erkennen</button>
         <button role="menuitem" data-act="table">Tabelle …</button>
@@ -838,7 +845,7 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="wm">Wasserzeichen …</button>
         <button role="menuitem" data-act="pn">Seitenzahlen …</button>
         </div></div>
-        <div class="mg" data-g="page"><button type="button" class="mgh" aria-expanded="false"><i data-i="pages"></i><span>Seiten</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="page" role="group" aria-label="Seiten"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="pages"></i><span>Seiten</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="organize">Seitenübersicht (sortieren, drehen) …</button>
         <button role="menuitem" data-act="blank">Neue Seite / Notizpapier …</button>
         <button role="menuitem" data-act="dup">Seite duplizieren</button>
@@ -849,7 +856,7 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="extract">Seite(n) als eigene PDF speichern</button>
         <button role="menuitem" data-act="del" class="m-only danger">Seite löschen</button>
         </div></div>
-        <div class="mg" data-g="tools"><button type="button" class="mgh" aria-expanded="false"><i data-i="sliders"></i><span>Werkzeuge</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="tools" role="group" aria-label="Werkzeuge"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="sliders"></i><span>Werkzeuge</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="record">Vorlesung aufnehmen</button>
         <button role="menuitem" data-act="recordings">Aufnahmen …</button>
         <button role="menuitem" data-act="learn">Lernkarten und Quiz</button>
@@ -877,7 +884,7 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="dictate">Diktieren in ein Textfeld</button>
         <button role="menuitem" data-act="stats">Dokument-Statistik</button>
         </div></div>
-        <div class="mg" data-g="view"><button type="button" class="mgh" aria-expanded="false"><i data-i="eye"></i><span>Ansicht</span><i data-i="chev"></i></button><div class="mgi">
+        <div class="mg" data-g="view" role="group" aria-label="Ansicht"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="eye"></i><span>Ansicht</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="fit" class="m-only">Auf Seitenbreite zoomen</button>
         <button role="menuitem" data-act="split">Zweites Dokument daneben …</button>
         <button role="menuitem" data-act="read">Lesemodus</button>

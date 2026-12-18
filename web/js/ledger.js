@@ -266,5 +266,34 @@
     },
     markBilled(ids, no) { const l = TM.all(); l.forEach(t => { if (ids.includes(t.id)) t.billed = no; }); TM.put(l); },
   };
-  global.WBLedger = { parseBank, matchBank, times, customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
+
+  /* ---------- 2.3: Kleinunternehmer-Wächter (§ 19 UStG, Grenzen seit 2025) ----------
+   * Vorjahr: höchstens 25.000 € Gesamtumsatz; laufendes Jahr: Wechsel zur Regelbesteuerung, sobald 100.000 € überschritten
+   * werden (im Gründungsjahr gelten 25.000 €). Gezählt werden die vereinnahmten Beträge (bezahlt am …) der Rechnungen
+   * in diesem Programm – andere Einnahmen muss man selbst im Blick behalten. */
+  function ku(year = new Date().getFullYear()) {
+    const founded = +lsGet('pdfwb.ku.founded') || 0, sum = y => load().filter(i => i.paid && new Date(i.paid).getFullYear() === y).reduce((s, i) => s + (+i.total || 0), 0);
+    const cur = sum(year), prev = sum(year - 1), open = load().filter(i => !i.paid && (pDate(i.date) || new Date()).getFullYear() === year).reduce((s, i) => s + (+i.total || 0), 0);
+    const first = founded === year, limCur = first ? 25000 : 100000, limPrev = 25000;
+    const prevOk = first || founded > year - 1 || prev <= limPrev;
+    const ratio = cur / limCur, ratioOpen = (cur + open) / limCur;
+    const level = !prevOk || ratio > 1 ? 'over' : ratio >= 0.9 || ratioOpen > 1 ? 'warn' : ratio >= 0.75 ? 'watch' : 'ok';
+    return { year, cur, prev, open, limCur, limPrev, first, founded, prevOk, ratio, ratioOpen, level };
+  }
+
+  /* ---------- 2.3: Export für den Steuerberater ----------
+   * DATEV-Buchungsstapel (EXTF, SKR03, vereinfacht auf die Pflichtspalten) plus lesbare CSV-Listen.
+   * Kontenzuordnung ist ein Vorschlag – der Steuerberater prüft und ändert beim Import. */
+  const SKR03 = { 'Büromaterial': 4930, 'Porto': 4910, 'Hardware': 4855, 'Software und Dienste': 4806, 'Telefon und Internet': 4920, 'Fahrtkosten': 4673, 'Reisekosten': 4670, 'Bewirtung': 4650, 'Fortbildung und Bücher': 4945, 'Werbung': 4600, 'Miete und Nebenkosten': 4210, 'Versicherung': 4360, 'Lebensmittel und Drogerie': 4900, 'Sonstiges': 4900 };
+  function datev(year, expenses = [], { klein = false, berater = '', mandant = '' } = {}) {
+    const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""').slice(0, 60)}"`, amt = n => Math.abs(n).toFixed(2).replace('.', ','), ddmm = d => String(d.getDate()).padStart(2, '0') + String(d.getMonth() + 1).padStart(2, '0');
+    const now = new Date(), stamp = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0') + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0') + '000';
+    const head = ['"EXTF"', 700, 21, '"Buchungsstapel"', 13, stamp, '', '"RE"', '""', '""', berater || '', mandant || '', `${year}0101`, 4, `${year}0101`, `${year}1231`, q(`PDF Werkbank ${year}`), '""', 1, 0, 0, '"EUR"'].join(';');
+    const cols = 'Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext';
+    const rows = [];
+    for (const i of load()) { if (!i.paid || new Date(i.paid).getFullYear() !== year) continue; const d = new Date(i.paid); rows.push([amt(+i.total || 0), '"S"', '"EUR"', '', '', '', 1200, klein || i.klein ? 8195 : 8400, '', ddmm(d), q(i.no), '', '', q(`${i.customer || ''} ${i.no}`)].join(';')); }
+    for (const e of expenses) { const d = pDate(e.date); if (!d || d.getFullYear() !== year || e.total == null) continue; const bu = klein ? '' : e.vatRate === 7 ? 8 : e.vatRate === 19 || (e.vat && +e.vat > 0) ? 9 : ''; rows.push([amt(+e.total), '"S"', '"EUR"', '', '', '', SKR03[e.cat] || 4900, 1200, bu, ddmm(d), q(e.no || ''), '', '', q(`${e.merchant || ''} ${e.cat || ''}`.trim())].join(';')); }
+    return { csv: [head, cols, ...rows].join('\r\n') + '\r\n', n: rows.length };
+  }
+  global.WBLedger = { datev, SKR03, ku, parseBank, matchBank, times, customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
 })(window);

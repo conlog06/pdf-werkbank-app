@@ -138,6 +138,7 @@
     };
     walk(null, 0);
     $('#tree').innerHTML = out.join('') || `<p class="note" style="padding:4px 10px;margin:0">Noch keine Ordner.</p>`;
+    if (out.length) $('#tree').setAttribute('role', 'tree'); else $('#tree').removeAttribute('role'); // leerer Baum ohne Einträge ist für Screenreader ungültig
   }
   function viewTitle() {
     if (V.q) return 'Suche';
@@ -178,7 +179,7 @@
     for (const id of [...V.sel]) if (!items.some(i => i.id === id)) V.sel.delete(id);
     if (!items.length && !V.q) { c.innerHTML = timeStrip() + uniStrip() + emptyState(); bindEmpty(); if (UNI) bindUniStrip(c); renderSelbar(); return; }
     const sortSel = `<select id="sortSel" aria-label="Sortieren">${[['updated', 'Zuletzt geändert'], ['name', 'Name'], ['created', 'Erstellt']].map(([k, l]) => `<option value="${k}"${V.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-    let html = conflictNotice() + timeStrip() + uniStrip() + continueStrip();
+    let html = conflictNotice() + kuStrip() + timeStrip() + uniStrip() + continueStrip();
     if (V.view.kind === 'trash') html += `<div class="sec-h"><span>Elemente im Papierkorb</span><span class="grow"></span><button class="btn ghost" id="emptyTrash" style="height:30px;text-transform:none;letter-spacing:0">${ico('trash')}Papierkorb leeren</button></div>`;
     if (V.layout === 'list') {
       html += `<div class="list"><div class="lhead"><span></span><span>Name</span><span>Geändert</span><span>Ort</span><span>Größe</span><span></span></div>${fs.concat(ds).map(rowHTML).join('')}</div>`;
@@ -448,6 +449,12 @@
     busy(false);
     await refresh();
     if (out.length) toast(out.length === 1 ? `„${out[0].name}“ importiert` : `${out.length} PDFs importiert`);
+    // 2.3: Scans ohne Text automatisch im Hintergrund durchsuchbar machen (abschaltbar in den Einstellungen)
+    if (out.length && lsGet('pdfwb.ocr.auto') !== '0' && window.WBTools && window.pdfjsLib) setTimeout(async () => {
+      const scans = [];
+      for (const d of out) { try { const x = await ST.loadDoc(d.id), pdf = await pdfjsLib.getDocument({ data: x.sources[0].bytes.slice() }).promise; let chars = 0; for (let i = 1; i <= Math.min(3, pdf.numPages); i++) chars += (await (await pdf.getPage(i)).getTextContent()).items.reduce((a, t) => a + t.str.trim().length, 0); pdf.destroy(); if (chars < 40) scans.push(V.byId.get(d.id) || d); } catch (e) { /* egal */ } }
+      if (scans.length) ocrQueue(scans);
+    }, 800);
     return out;
   }
   async function importBytes(bytes, name, folder) {
@@ -1021,6 +1028,7 @@
         const v = await choiceDlg('Texterkennung', 'Seiten ohne Text (Scans, Fotos) werden durchsuchbar. Die Erkennung läuft auf diesem Gerät.', Object.entries(TL.LANGS), 'deu+eng');
         if (!v) return false; langs = v;
       }
+      if (k === 'ocr') { ocrQueue(docs, langs); return true; } // 2.3: im Hintergrund, die Bibliothek bleibt bedienbar
       let before = 0, after = 0, words = 0, changed = 0, i = 0;
       for (const it of docs) {
         i++;
@@ -1147,7 +1155,7 @@
     const out = [];
     for (const d of V.items.filter(i => i.kind === 'doc' && alive(i) && !i.missing)) {
       let st = null; try { st = await ST.getBlob('state:' + d.id); } catch (e) { continue; }
-      for (const r of (st && st.receipts) || []) out.push({ ...r, doc: d.name });
+      for (const r of (st && st.receipts) || []) out.push({ ...r, doc: d.name, docId: d.id });
     }
     return out;
   }
@@ -1156,6 +1164,7 @@
     const doc = await importBytes(r.bytes, r.name, targetFolder());
     const L = window.WBLedger;
     if (r.meta && L) { if (r.meta.kind === 'invoice') L.update(r.meta.no, { doc: doc.id }); else if (L.offers) L.offers.update(r.meta.no, { doc: doc.id }); }
+    if (r.meta && r.meta.kind === 'invoice' && L && L.ku && window.WBTemplates && WBTemplates.profile().kleinunternehmer) { const k = L.ku(); if (k.ratioOpen >= 0.9) toast(`Hinweis: Mit dieser Rechnung ${Math.round(k.ratioOpen * 100)} % der Kleinunternehmergrenze (${L.fmt.eur(k.limCur)})`); }
     if (open) openDoc(doc.id);
     return doc;
   }
@@ -1182,7 +1191,7 @@
     const greet = formal ? 'Sehr geehrte Damen und Herren,' : `Hallo ${String(entry.customer || '').split(/[\s,]/)[0]},`;
     const text = kind === 'invoice'
       ? `${greet}\n\n${formal ? 'anbei erhalten Sie' : 'anbei bekommst du'} die Rechnung ${entry.no} über ${L.fmt.eur(entry.total)}${L.dueOf(entry) ? `, zahlbar bis ${L.fmt.de(L.dueOf(entry))}` : ''}.\n\n${formal ? 'Vielen Dank für Ihren Auftrag!' : 'Danke dir!'}\n\nMit freundlichen Grüßen\n${P.name || who}`
-      : `${greet}\n\n${formal ? 'wie besprochen erhalten Sie' : 'wie besprochen bekommst du'} anbei mein Angebot ${entry.no} über ${L.fmt.eur(entry.total)}.\n\n${formal ? 'Ich freue mich auf Ihre Rückmeldung.' : 'Ich freue mich auf deine Rückmeldung.'}\n\nMit freundlichen Grüßen\n${P.name || who}`;
+      : `${greet}\n\n${formal ? 'wie besprochen erhalten Sie' : 'wie besprochen bekommst du'} anbei mein Angebot ${entry.no} über ${L.fmt.eur(entry.total)}.\n\n${entry.onlineLink ? (formal ? `Sie können es hier direkt online annehmen:\n${entry.onlineLink}\n\n` : `Du kannst es hier direkt online annehmen:\n${entry.onlineLink}\n\n`) : ''}${formal ? 'Ich freue mich auf Ihre Rückmeldung.' : 'Ich freue mich auf deine Rückmeldung.'}\n\nMit freundlichen Grüßen\n${P.name || who}`;
     const canShare = navigator.canShare && (() => { try { return navigator.canShare({ files: [new File([bytes], fname, { type: 'application/pdf' })] }); } catch (e) { return false; } })();
     const smtp = DESK && DESK.mail ? await DESK.mail({ op: 'config' }).catch(() => null) : null;
     await dialog(`<h2>${kind === 'invoice' ? 'Rechnung' : 'Angebot'} ${esc(entry.no)} senden</h2>
@@ -1236,8 +1245,90 @@
       },
     });
   }
+  /* Angebot online annehmen (2.3): Zeile in Supabase (wb_offers) + Link auf accept.html; Antworten werden beim Öffnen abgeholt */
+  async function offerOnline(of) {
+    const L = window.WBLedger, P = (window.WBTemplates && WBTemplates.profile()) || {};
+    if (!window.WBSync || !WBSync.ready()) { toast('Für Online-Links bitte unten links unter „Sync“ anmelden.'); return; }
+    let on = of.online;
+    if (!on) {
+      busy('Link wird erstellt …');
+      try {
+        const c = await WBSync.client(), x = await ST.loadDoc(of.doc), bytes = x.sources[0].bytes;
+        let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const tok = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
+        const { data, error } = await c.from('wb_offers').insert({ token: tok, no: of.no, customer: of.customer || '', total: +of.total || 0, valid_until: of.valid || '', sender: P.company || P.name || '', pdf: btoa(bin) }).select('id').single();
+        if (error) throw new Error(/wb_offers|does not exist|schema cache|relation/i.test(error.message) ? 'Die Tabelle für Online-Angebote fehlt noch in Supabase. Bitte einmal supabase/offers.sql im SQL-Editor ausführen (siehe README).' : error.message);
+        on = { id: data.id, token: tok }; L.offers.update(of.no, { online: on }); busy(false);
+      } catch (e) { busy(false); toast(e.message || String(e)); return; }
+    }
+    const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, ''), link = `${base}accept.html?o=${on.id}&t=${on.token}`;
+    await dialog(`<h2>Angebot ${esc(of.no)} online</h2><p class="lead">Über diesen Link sieht ${esc(of.customer || 'der Kunde')} das Angebot und kann es mit Namen annehmen oder ablehnen. Die Antwort erscheint hier unter „Angebote“.</p>
+      <input class="field" readonly value="${esc(link)}" style="width:100%"><div class="acts"><button class="btn" data-x="copy">Link kopieren</button>${of.doc ? '<button class="btn" data-x="mail">Per E-Mail senden</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
+      wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return;
+        if (x.dataset.x === 'copy') { try { await navigator.clipboard.writeText(link); x.textContent = 'Kopiert ✓'; } catch (er) { toast('Kopieren nicht möglich'); } }
+        else if (x.dataset.x === 'mail') { cl(); mailInvoice({ ...of, onlineLink: link }, 'offer'); }
+        else cl(); }),
+    });
+  }
+  async function offerAnswers() {
+    const L = window.WBLedger; if (!L || !L.offers || !window.WBSync || !WBSync.ready()) return;
+    const mine = L.offers.list().filter(o => o.online && o.state === 'open'); if (!mine.length) return;
+    try {
+      const c = await WBSync.client(); const { data, error } = await c.from('wb_offers').select('id, status, answer_name, answer_note, answered_at').in('id', mine.map(o => o.online.id)).neq('status', 'open');
+      if (error || !data) return;
+      for (const r of data) { const o = mine.find(x => x.online.id === r.id); if (!o) continue; L.offers.update(o.no, { state: r.status, answer: { name: r.answer_name, note: r.answer_note, at: r.answered_at } }); toast(`Angebot ${o.no} wurde von ${r.answer_name} ${r.status === 'accepted' ? 'angenommen ✓' : 'abgelehnt'}`); }
+    } catch (e) { /* offline */ }
+  }
+  /* Texterkennung im Hintergrund (2.3): Warteschlange mit Fortschritt unten rechts, abbrechbar */
+  const OCRQ = { list: [], running: false, stop: false, words: 0, done: 0, el: null };
+  function ocrChip(txt, pct) {
+    if (!OCRQ.el) { OCRQ.el = document.createElement('div'); OCRQ.el.className = 'ocrchip'; OCRQ.el.setAttribute('role', 'status'); document.body.appendChild(OCRQ.el); OCRQ.el.addEventListener('click', e => { if (e.target.closest('[data-stop]')) { OCRQ.stop = true; OCRQ.list.length = 0; } }); }
+    OCRQ.el.innerHTML = `${ico('search')}<span>${esc(txt)}</span>${pct != null ? `<i><b style="width:${Math.round(pct)}%"></b></i>` : ''}<button class="ibtn sm" data-stop title="Abbrechen" aria-label="Texterkennung abbrechen">✕</button>`;
+  }
+  function ocrQueue(docs, langs = lsGet('pdfwb.ocr.langs') || 'deu+eng') {
+    const TL = window.WBTools; if (!TL || !TL.ocr) return;
+    for (const d of docs) if (!OCRQ.list.some(x => x.it.id === d.id)) OCRQ.list.push({ it: d, langs });
+    if (!OCRQ.running) ocrRun();
+  }
+  async function ocrRun() {
+    const TL = window.WBTools; OCRQ.running = true; OCRQ.stop = false;
+    while (OCRQ.list.length && !OCRQ.stop) {
+      const { it, langs } = OCRQ.list.shift(), left = OCRQ.list.length;
+      ocrChip(`Texterkennung: ${it.name}${left ? ` (+${left})` : ''}`, 0);
+      try {
+        const d = await ST.loadDoc(it.id); let stateJson = d.state ? JSON.stringify(d.state) : null, any = false; const sources = [];
+        for (const src of d.sources) {
+          if (OCRQ.stop) break;
+          const x = await TL.ocr(src.bytes, { langs, mode: 'auto', onProgress: (a, n, m) => ocrChip(`Texterkennung: ${it.name} – ${m || ''}`, n ? a / n * 100 : null) });
+          if (x.bytes) { const sid = 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); if (stateJson) stateJson = stateJson.split('"' + src.id + '"').join('"' + sid + '"'); sources.push({ id: sid, name: src.name, bytes: x.bytes }); any = true; OCRQ.words += x.words || 0; }
+          else sources.push(src);
+        }
+        if (any && !OCRQ.stop) { const state = stateJson ? JSON.parse(stateJson) : { v: 1, srcIds: sources.map(x => x.id) }; await ST.saveDoc(it.id, { state: stateJson ? state : null, sources, pages: it.pages }); OCRQ.done++; }
+      } catch (e) { console.warn('OCR', it.name, e); }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    OCRQ.running = false;
+    if (OCRQ.el) { OCRQ.el.remove(); OCRQ.el = null; }
+    if (OCRQ.done) { toast(OCRQ.stop ? 'Texterkennung abgebrochen' : `Durchsuchbar: ${OCRQ.done} ${OCRQ.done === 1 ? 'Dokument' : 'Dokumente'}, ${OCRQ.words} Wörter erkannt`); await refresh(); }
+    else if (OCRQ.stop) toast('Texterkennung abgebrochen');
+    OCRQ.done = 0; OCRQ.words = 0;
+  }
+  /* Kleinunternehmer-Wächter (2.3) */
+  function kuBox(k) {
+    const pct = Math.min(100, Math.round(k.ratio * 100)), F = window.WBLedger.fmt;
+    const msg = k.level === 'over' ? (!k.prevOk ? `Vorjahresumsatz ${F.eur(k.prev)} liegt über 25.000 € – ${k.year} gilt die Kleinunternehmerregelung nicht.` : `Grenze überschritten: Ab der Rechnung, mit der ${F.eur(k.limCur)} überschritten wurden, ist Umsatzsteuer fällig.`)
+      : k.level === 'warn' ? `Achtung: ${pct} % der Grenze erreicht${k.open ? ` – mit den offenen Rechnungen (${F.eur(k.open)}) wären es ${Math.round(k.ratioOpen * 100)} %` : ''}.` : k.level === 'watch' ? `${pct} % der Grenze erreicht – im Blick behalten.` : `${pct} % der Grenze genutzt.`;
+    return `<div class="kubox ${k.level}"><div class="kuh"><b>Kleinunternehmergrenze ${k.year}</b><span>${F.eur(k.cur)} von ${F.eur(k.limCur)}${k.first ? ' (Gründungsjahr)' : ''}</span></div><div class="kubar"><i style="width:${pct}%"></i></div><p>${esc(msg)}</p>
+      <p class="note">Gezählt: bezahlte Rechnungen aus diesem Programm. Vorjahr: ${F.eur(k.prev)} (Grenze 25.000 €). Gründungsjahr: <input class="field num" id="kuFounded" inputmode="numeric" placeholder="z. B. 2026" value="${k.founded || ''}" style="width:80px;height:26px"> · Keine Steuerberatung; andere Einnahmen zählen mit.</p></div>`;
+  }
+  function kuStrip() {
+    const L = window.WBLedger; if (!L || !L.ku || V.q || V.view.id || !(window.WBTemplates && WBTemplates.profile().kleinunternehmer)) return '';
+    const k = L.ku(); if (k.level === 'ok' || k.level === 'watch') return '';
+    return `<div class="unistrip" style="--mc:${k.level === 'over' ? 'var(--danger)' : '#c27a00'}">${ico('euro')}<span><b>Kleinunternehmergrenze:</b> ${Math.round(k.ratio * 100)} % von ${L.fmt.eur(k.limCur)} erreicht${k.level === 'over' ? ' – Umsatzsteuer prüfen' : ''}</span><button class="btn sm ghost" data-uni="tax">Ansehen</button></div>`;
+  }
   async function ledgerDialog(tab = 'inv') {
     const L = window.WBLedger; if (!L) return;
+    offerAnswers();
     const F = L.fmt, TP = window.WBTemplates; let year = new Date().getFullYear();
     const tabs = [['inv', 'Rechnungen'], ...(L.offers ? [['off', 'Angebote'], ['cust', 'Kunden'], ['rec', 'Wiederkehrend'], ...(L.times ? [['time', 'Zeiten']] : []), ['tax', 'Steuer']] : [])];
     await dialog(`<h2>Rechnungen</h2>
@@ -1262,8 +1353,8 @@
           } else if (tab === 'off') {
             const list = L.offers.list();
             body.innerHTML = list.length ? `<div class="ldtab"><table><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th class="r">Betrag</th><th>Status</th><th></th></tr></thead><tbody>${list.map(o => `<tr class="${o.state === 'declined' ? 'paid' : ''}"><td><b>${esc(o.no)}</b></td><td>${esc(o.date || '')}</td><td>${esc(o.customer || '')}</td><td class="r">${F.eur(o.total)}</td>
-              <td>${o.state === 'accepted' ? `<span class="st ok">angenommen${o.invoice ? ' → ' + esc(o.invoice) : ''}</span>` : o.state === 'declined' ? '<span class="st">abgelehnt</span>' : `<span class="st">${o.sent ? 'gesendet ' + F.de(o.sent) : 'offen'}</span>`}</td>
-              <td class="ldact">${o.doc ? `<button class="btn sm" data-of="mail" data-no="${esc(o.no)}">${ico('mail')}Senden</button>` : ''}${o.state !== 'accepted' && TP ? `<button class="btn sm primary" data-of="convert" data-no="${esc(o.no)}">In Rechnung umwandeln</button>` : ''}${o.state === 'open' ? `<button class="btn sm ghost" data-of="decline" data-no="${esc(o.no)}">Abgelehnt</button>` : ''}<button class="ibtn sm" data-of="del" data-no="${esc(o.no)}" title="Entfernen">${ico('trash')}</button></td></tr>`).join('')}</tbody></table></div>
+              <td>${o.state === 'accepted' ? `<span class="st ok">angenommen${o.answer && o.answer.name ? ' von ' + esc(o.answer.name) : ''}${o.invoice ? ' → ' + esc(o.invoice) : ''}</span>` : o.state === 'declined' ? '<span class="st">abgelehnt</span>' : `<span class="st">${o.sent ? 'gesendet ' + F.de(o.sent) : 'offen'}</span>`}</td>
+              <td class="ldact">${o.doc ? `<button class="btn sm" data-of="mail" data-no="${esc(o.no)}">${ico('mail')}Senden</button>` : ''}${o.doc && window.WBSync && o.state === 'open' ? `<button class="btn sm" data-of="online" data-no="${esc(o.no)}" title="Link, über den der Kunde online annimmt">${o.online ? 'Link' : 'Online-Link'}</button>` : ''}${o.state !== 'accepted' && TP ? `<button class="btn sm primary" data-of="convert" data-no="${esc(o.no)}">In Rechnung umwandeln</button>` : ''}${o.state === 'open' ? `<button class="btn sm ghost" data-of="decline" data-no="${esc(o.no)}">Abgelehnt</button>` : ''}<button class="ibtn sm" data-of="del" data-no="${esc(o.no)}" title="Entfernen">${ico('trash')}</button></td></tr>`).join('')}</tbody></table></div>
             <p class="note">„In Rechnung umwandeln“ übernimmt Kunde und Positionen; du kannst vor dem Erstellen noch alles ändern.</p>`
               : '<p class="note">Noch keine Angebote. Erstelle eins mit „+ Angebot“ – angenommene Angebote werden mit einem Klick zur Rechnung.</p>';
           } else if (tab === 'cust') {
@@ -1283,7 +1374,7 @@
             const byC = new Map(); open.forEach(t => { const k = t.cid || ''; byC.set(k, (byC.get(k) || 0) + T.hours(t) * (t.rate || 0)); });
             const fmtH = h => String(h).replace('.', ',') + ' Std.';
             body.innerHTML = `<div class="unibar timer${run ? ' on' : ''}">${run ? `<b class="tclock" data-start="${run.start}">0:00:00</b><span>${esc(cn(run.cid))}${run.project ? ' · ' + esc(run.project) : ''}</span><button class="btn primary" data-tm="stop">Stopp</button>`
-              : `<select class="field" id="tmC"><option value="">ohne Kunde</option>${CU.map(c => `<option value="${c.id}" ${c.id === lsGet('pdfwb.tm.cid') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><input class="field" id="tmP" placeholder="Projekt oder Tätigkeit" value="${esc(lsGet('pdfwb.tm.p') || '')}" style="flex:1;min-width:140px"><input class="field" id="tmR" inputmode="decimal" placeholder="€/Std." value="${esc(lsGet('pdfwb.tm.r') || '')}" style="width:90px"><button class="btn primary" data-tm="start">Start</button><button class="btn ghost" data-tm="add">+ Zeit nachtragen</button>`}</div>
+              : `<select class="field" id="tmC" aria-label="Kunde"><option value="">ohne Kunde</option>${CU.map(c => `<option value="${c.id}" ${c.id === lsGet('pdfwb.tm.cid') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><input class="field" id="tmP" aria-label="Projekt oder Tätigkeit" placeholder="Projekt oder Tätigkeit" value="${esc(lsGet('pdfwb.tm.p') || '')}" style="flex:1;min-width:140px"><input class="field" id="tmR" aria-label="Stundensatz in Euro" inputmode="decimal" placeholder="€/Std." value="${esc(lsGet('pdfwb.tm.r') || '')}" style="width:90px"><button class="btn primary" data-tm="start">Start</button><button class="btn ghost" data-tm="add">+ Zeit nachtragen</button>`}</div>
               ${open.length ? `<div class="ldtiles">${[...byC.entries()].map(([c, v]) => `<div><b>${F.eur(v)}</b><small>${esc(cn(c || null))} · ${fmtH(open.filter(t => (t.cid || '') === c).reduce((a, t) => a + T.hours(t), 0))}</small>${TP ? `<button class="btn sm" data-tm="bill" data-c="${c}">Abrechnen</button>` : ''}</div>`).join('')}</div>` : ''}
               ${list.length ? `<div class="ldtab"><table><thead><tr><th>Datum</th><th>Kunde</th><th>Tätigkeit</th><th class="r">Dauer</th><th>Status</th><th></th></tr></thead><tbody>${list.map(t => `<tr class="${t.billed ? 'paid' : ''}"><td>${F.de(t.start)} <small class="note">${new Date(t.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</small></td><td>${esc(cn(t.cid))}</td><td>${esc(t.project || '')}</td><td class="r">${t.end ? fmtH(T.hours(t)) : 'läuft'}</td><td>${t.billed ? `<span class="st ok">abgerechnet ${esc(t.billed)}</span>` : '<span class="st">offen</span>'}</td><td class="ldact">${t.billed ? '' : `<button class="ibtn sm" data-tm="del" data-id="${t.id}" title="Löschen">${ico('trash')}</button>`}</td></tr>`).join('')}</tbody></table></div>`
                 : '<p class="note">Starte die Uhr, wenn du für einen Kunden arbeitest. Die Zeiten werden auf Viertelstunden gerundet und mit einem Klick zur Rechnung.</p>'}`;
@@ -1295,11 +1386,11 @@
               const exp = await allReceipts(), klein = !!(TP && TP.profile().kleinunternehmer);
               const a = L.anlage(year, exp, { klein, vat: TP ? +String(TP.profile().vat || 19).replace(',', '.') || 19 : 19 }), out = d.querySelector('#txOut'); if (!out) return;
               d._anlage = a; d._exp = exp;
-              out.innerHTML = `<div class="ldtiles"><div><b>${F.eur(a.income)}</b><small>Betriebseinnahmen (${a.nInc} Rechnungen)</small></div><div><b>${F.eur(a.expense)}</b><small>Betriebsausgaben (${a.nExp} Belege)</small></div><div><b>${F.eur(a.profit)}</b><small>${a.profit >= 0 ? 'Gewinn' : 'Verlust'} ${year}</small></div></div>
+              out.innerHTML = (klein && L.ku ? kuBox(L.ku(year)) : '') + `<div class="ldtiles"><div><b>${F.eur(a.income)}</b><small>Betriebseinnahmen (${a.nInc} Rechnungen)</small></div><div><b>${F.eur(a.expense)}</b><small>Betriebsausgaben (${a.nExp} Belege)</small></div><div><b>${F.eur(a.profit)}</b><small>${a.profit >= 0 ? 'Gewinn' : 'Verlust'} ${year}</small></div></div>
                 <div class="ldtab"><table><thead><tr><th>Kennzahl</th><th>Bezeichnung (Anlage EÜR)</th><th class="r">Betrag</th></tr></thead><tbody>${a.rows.map(r => `<tr${r.total ? ' class="tot"' : ''}><td>${r.kz}</td><td style="white-space:normal">${esc(r.label)}${r.info ? ' <small class="note">(nur Angabe, nicht in der Summe)</small>' : ''}</td><td class="r">${F.eur(r.amount)}</td></tr>`).join('')}</tbody></table></div>
                 ${a.notes.length ? `<ul class="note txnotes">${a.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
                 <p class="note"><b>Ausfüllhilfe, keine Steuerberatung.</b> ${klein ? 'Als Kleinunternehmer (§ 19 UStG) zählen Bruttobeträge.' : 'Netto und Umsatzsteuer getrennt; Vorsteuer aus den Belegen.'} Es zählen bezahlte Rechnungen und erfasste Belege (Zufluss-/Abflussprinzip). Abschreibungen, Privatanteile, Kfz und Arbeitszimmer fehlen. Kennzahlen nach dem Formular 2025 – vor der Abgabe in ELSTER prüfen.</p>
-                <div class="unibar"><button class="btn" data-tx="pdf">Als PDF</button><button class="btn ghost" data-tx="csv">Buchungsliste (CSV)</button></div>`;
+                <div class="unibar"><button class="btn" data-tx="pdf">Als PDF</button><button class="btn ghost" data-tx="csv">Buchungsliste (CSV)</button>${L.datev && window.WBFile ? '<button class="btn primary" data-tx="zip">Für den Steuerberater (ZIP mit DATEV)</button>' : ''}</div>`;
             })();
           }
         };
@@ -1319,6 +1410,7 @@
         const newDoc = async (kind, pre) => { close(); const r = await TP.assistant(kind, pre || {}); if (r) { await importInvoice(r, false); toast(`${kind === 'invoice' ? 'Rechnung' : 'Angebot'} ${r.meta ? r.meta.no : ''} erstellt`); } ledgerDialog(kind === 'invoice' ? 'inv' : 'off'); };
         render();
         d.addEventListener('change', async e => {
+          if (e.target.id === 'kuFounded') { lsSet('pdfwb.ku.founded', e.target.value.trim()); render(); return; }
           if (!e.target.matches('[data-bank]') || !e.target.files[0]) return;
           let tx; try { tx = L.parseBank(await e.target.files[0].text()); } catch (er) { toast('Kontoauszug nicht lesbar: ' + er.message); return; }
           const res = L.matchBank(tx), hits = res.filter(r => r.inv);
@@ -1356,6 +1448,7 @@
           if (o) {
             const of = L.offers.list().find(x => x.no === o.dataset.no); if (!of) return;
             if (o.dataset.of === 'mail') { mailInvoice(of, 'offer'); return; }
+            if (o.dataset.of === 'online') { offerOnline(of); return; }
             if (o.dataset.of === 'convert') { newDoc('invoice', { ...(of.data || { to: of.to }), fromOffer: of.no, service: '' }); return; }
             if (o.dataset.of === 'decline') L.offers.update(of.no, { state: 'declined' });
             if (o.dataset.of === 'del' && await confirmDlg('Angebot entfernen?', `${of.no} wird nur aus der Liste entfernt, das PDF bleibt.`, 'Entfernen', true)) L.offers.remove(of.no);
@@ -1403,6 +1496,25 @@
           const tx = e.target.closest('[data-tx]');
           if (tx && d._anlage) {
             if (tx.dataset.tx === 'pdf') { const bytes = await L.anlagePdf(d._anlage); const doc = await importBytes(bytes, `Ausfüllhilfe Anlage EÜR ${year}`, targetFolder()); close(); openDoc(doc.id); }
+            else if (tx.dataset.tx === 'zip') {
+              busy('Export wird gepackt …');
+              try {
+                const klein = !!(TP && TP.profile().kleinunternehmer), enc = t => new TextEncoder().encode('\ufeff' + t), files = [];
+                const dv = L.datev(year, d._exp, { klein, berater: lsGet('pdfwb.datev.b') || '', mandant: lsGet('pdfwb.datev.m') || '' });
+                files.push({ name: `EXTF_Buchungsstapel_${year}.csv`, bytes: new TextEncoder().encode(dv.csv) });
+                files.push({ name: `EUER_${year}.csv`, bytes: enc(L.euer(year, d._exp).csv) });
+                const inv = L.list().filter(i => (F.pDate(i.date) || new Date(0)).getFullYear() === year || (i.paid && new Date(i.paid).getFullYear() === year));
+                files.push({ name: `Rechnungsausgangsbuch_${year}.csv`, bytes: enc([['Nr.', 'Datum', 'Kunde', 'Betrag', 'Bezahlt am'], ...inv.map(i => [i.no, i.date || '', i.customer || '', String(i.total).replace('.', ','), i.paid ? F.de(i.paid) : ''])].map(r => r.map(c => /[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n')) });
+                if (d._anlage) files.push({ name: `Ausfuellhilfe_Anlage_EUER_${year}.pdf`, bytes: await L.anlagePdf(d._anlage) });
+                const safe = n => String(n).replace(/[\\/:*?"<>|]/g, '-');
+                for (const i of inv) if (i.doc && V.byId.get(i.doc)) { try { const x = await ST.loadDoc(i.doc); files.push({ name: `Rechnungen/${safe(i.no)}.pdf`, bytes: x.sources[0].bytes }); } catch (er) { /* fehlt */ } }
+                const seen = new Set();
+                for (const r of d._exp) { const dd = F.pDate(r.date); if (!r.docId || seen.has(r.docId) || !dd || dd.getFullYear() !== year || !V.byId.get(r.docId)) continue; seen.add(r.docId); try { const x = await ST.loadDoc(r.docId); files.push({ name: `Belege/${safe(r.doc)}.pdf`, bytes: x.sources[0].bytes }); } catch (er) { /* fehlt */ } }
+                const zip = WBFile.zip(files); busy(false);
+                dl20(zip, `Steuerberater ${year}.zip`, 'application/zip');
+                toast(`${files.length} Dateien gepackt · DATEV: ${dv.n} Buchungen (SKR03, vom Steuerberater prüfen lassen)`);
+              } catch (er) { busy(false); console.error(er); toast('Export fehlgeschlagen: ' + er.message); }
+            }
             else { const r = L.euer(year, d._exp); dl20(new TextEncoder().encode(r.csv), `EÜR ${year}.csv`, 'text/csv'); }
             return;
           }
@@ -1458,7 +1570,7 @@
     const inMod = V.view.id && D.modules.find(m => m.folder === V.view.id);
     if (inMod) {
       const ex = inMod.exam ? daysTo(inMod.exam) : null;
-      return `<div class="unistrip" style="--mc:${inMod.color || 'var(--accent)'}">${ico('book')}<span><b>${esc(inMod.name)}</b> · ${inMod.ects || 0} ECTS${inMod.grade ? ' · Note ' + esc(String(inMod.grade)) : ''}${inMod.exam ? ` · Prüfung ${ex > 0 ? `in ${ex} ${ex === 1 ? 'Tag' : 'Tagen'}` : ex === 0 ? 'heute' : 'war'} (${fmtDT(inMod.exam)}${inMod.room ? ', ' + esc(inMod.room) : ''})` : ''}</span><button class="btn sm" data-uni="note" data-mod="${inMod.id}">Neue Mitschrift</button><button class="btn sm ghost" data-uni="open">Studium</button></div>`;
+      return `<div class="unistrip" style="--mc:${inMod.color || 'var(--accent)'}">${ico('book')}<span><b>${esc(inMod.name)}</b> · ${inMod.ects || 0} ECTS${inMod.grade ? ' · Note ' + esc(String(inMod.grade)) : ''}${inMod.exam ? ` · Prüfung ${ex > 0 ? `in ${ex} ${ex === 1 ? 'Tag' : 'Tagen'}` : ex === 0 ? 'heute' : 'war'} (${fmtDT(inMod.exam)}${inMod.room ? ', ' + esc(inMod.room) : ''})` : ''}</span>${inMod.group && inMod.group.length ? `<button class="btn sm" data-uni="group" data-mod="${inMod.id}">Lerngruppe (${inMod.group.length})</button>` : ''}<button class="btn sm" data-uni="note" data-mod="${inMod.id}">Neue Mitschrift</button><button class="btn sm ghost" data-uni="open">Studium</button></div>`;
     }
     if (V.view.id) return '';
     const n = UNI.now();
@@ -1472,6 +1584,8 @@
       else if (k === 'folder') go({ kind: 'folder', id: b.dataset.f });
       else if (k === 'time') ledgerDialog('time');
       else if (k === 'learn') uniDialog('learn');
+      else if (k === 'tax') ledgerDialog('tax');
+      else if (k === 'group' && mod) groupDialog(mod.name, mod.group || []);
       else uniDialog();
     });
   }
@@ -1490,6 +1604,44 @@
       dl20(zip, fname, 'application/zip');
       toast(`${fname} gespeichert – in die Lerngruppe schicken; dort einfach in die Bibliothek ziehen`);
     } catch (e) { busy(false); console.error(e); toast('Packen fehlgeschlagen: ' + e.message); }
+  }
+  /* Lerngruppe live (2.3): ein Link für alle Dokumente des Moduls; jedes Dokument wird gemeinsam bearbeitet (Freigabe-Links) */
+  const b64u = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
+  async function liveGroup(m) {
+    if (!window.WBSync || !WBSync.ready()) { toast('Für die Live-Lerngruppe bitte unten links unter „Sync“ anmelden.'); return; }
+    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
+    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
+    busy(`${docs.length} Dokumente werden freigegeben …`);
+    try {
+      const list = [];
+      for (const d of docs) list.push([await WBShare.ensureShare(d, 'edit'), d.name]);
+      busy(false);
+      UNI.updModule(m.id, { group: list });
+      const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, ''), link = `${base}library.html?gruppe=${b64u({ n: m.name, e: m.exam || null, d: list })}`;
+      await dialog(`<h2>Lerngruppe live: ${esc(m.name)}</h2><p class="lead">Wer den Link öffnet, sieht alle ${list.length} Skripte und bearbeitet sie gemeinsam mit dir – Markierungen und Notizen erscheinen bei allen live. Neue Dokumente im Ordner: einfach erneut „Live“ tippen und den Link neu schicken.</p>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div>${WBShare.qrSVG ? WBShare.qrSVG(link, 150) : ''}</div><input class="field" readonly value="${esc(link)}" style="flex:1;min-width:200px"></div>
+        <div class="acts"><button class="btn" data-x="copy">Link kopieren</button>${navigator.share ? '<button class="btn" data-x="share">Teilen …</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
+        wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return;
+          if (x.dataset.x === 'copy') { try { await navigator.clipboard.writeText(link); x.textContent = 'Kopiert ✓'; } catch (er) { toast('Kopieren nicht möglich'); } }
+          else if (x.dataset.x === 'share') { try { await navigator.share({ title: `Lerngruppe ${m.name}`, url: link }); } catch (er) { /* abgebrochen */ } }
+          else cl(); }),
+      });
+    } catch (e) { busy(false); toast(e.message || String(e)); }
+  }
+  async function joinGroup(t) {
+    let g; try { g = unb64u(t); } catch (e) { toast('Der Lerngruppen-Link ist unvollständig.'); return; }
+    let mod = UNI && UNI.moduleForTitle(g.n);
+    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: g.n, exam: g.e || null }); }
+    if (mod) UNI.updModule(mod.id, { group: g.d });
+    history.replaceState(null, '', location.pathname);
+    groupDialog(g.n, g.d);
+  }
+  function groupDialog(name, list) {
+    const href = tok => (window.WBShare && WBShare.linkOf ? WBShare.linkOf(tok) : 'index.html?share=' + tok);
+    dialog(`<h2>Lerngruppe: ${esc(name)}</h2><p class="lead">${list.length} gemeinsame Dokumente. Änderungen sehen alle live.</p>
+      <div class="glist">${list.map(([tok, n]) => `<a class="gitem" href="${esc(href(tok))}">${ico('book')}<span>${esc(n)}</span><b>Öffnen</b></a>`).join('')}</div>
+      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, { wide: true, onOpen: (dd, cl) => dd.querySelector('[data-x]').onclick = () => cl() });
   }
   async function importModule(f) {
     const ent = [...(await WBFile.unzip(new Uint8Array(await f.arrayBuffer()))).entries()].map(([name, bytes]) => ({ name, bytes })), get = n => ent.find(e => e.name === n);
@@ -1522,6 +1674,8 @@
           // Fokus behalten, wenn eine Eingabe die Tabelle neu zeichnet
           const ae = document.activeElement, keep = ae && ae.dataset && ae.dataset.k && ae.closest('[data-m]') ? [ae.closest('[data-m]').dataset.m, ae.dataset.k] : null;
           render1();
+          const go = d.querySelector('#uGoalOut'), gi = d.querySelector('#uGoal');
+          if (go && gi) { const r = UNI.needed(gi.value); go.innerHTML = !r ? 'z. B. 2,0 eintragen' : !r.open ? (r.possible ? '✓ alle Module benotet, Ziel erreicht' : 'alle Module benotet, Ziel nicht erreicht') : !r.possible ? `<b style="color:var(--danger)">nicht mehr erreichbar</b> – selbst mit 1,0 in den offenen ${r.open} ECTS nicht` : r.easy ? `✓ schon sicher, solange du die offenen ${r.open} ECTS bestehst` : `In den offenen ${r.open} ECTS brauchst du im Schnitt <b>${r.need.toFixed(1).replace('.', ',')}</b> oder besser`; }
           if (keep) { const el = d.querySelector(`[data-m="${keep[0]}"] [data-k="${keep[1]}"]`); if (el) el.focus(); }
         }
         function render1() {
@@ -1532,8 +1686,9 @@
             const all = UNI.average(D.modules), cur = UNI.average(mods), ex = UNI.upcomingExams(200)[0];
             P('mods').innerHTML = `<div class="frow" style="align-items:end"><label class="fld"><span>Semester</span><select class="field" data-u="semsel">${D.semesters.map(s => `<option value="${s.id}" ${s.id === sem.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><div><button class="btn" data-u="sem-other">+ Semester</button></div></div>
               <div class="ldtiles"><div><b>${cur.grade != null ? cur.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Schnitt dieses Semester · ${cur.ects} ECTS</small></div><div><b>${all.grade != null ? all.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Gesamtschnitt · ${all.ects} ECTS bestanden</small></div><div${ex && daysTo(ex.at) <= 14 ? ' class="warn"' : ''}><b>${ex ? (daysTo(ex.at) <= 0 ? 'heute' : daysTo(ex.at) + ' Tage') : '–'}</b><small>${ex ? 'bis ' + esc(ex.mod ? ex.mod.name : ex.title || 'Prüfung') : 'keine Prüfung eingetragen'}</small></div></div>
+              <div class="unibar goal"><label class="note" for="uGoal">Ziel-Gesamtschnitt</label><input class="field num" id="uGoal" inputmode="decimal" placeholder="2,0" value="${esc(lsGet('pdfwb.uni.goal') || '')}" style="width:70px"><span id="uGoalOut" class="note"></span></div>
               <div class="ldtab unitab"><table><thead><tr><th>Modul</th><th class="r">ECTS</th><th>Note</th><th>Prüfung</th><th>Raum</th><th></th></tr></thead><tbody>${mods.map(m => `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span><input class="field in" data-k="name" value="${esc(m.name)}" aria-label="Modulname"></td><td class="r"><input class="field in num" data-k="ects" inputmode="decimal" value="${esc(String(m.ects ?? ''))}" aria-label="ECTS"></td><td><input class="field in num" data-k="grade" inputmode="decimal" placeholder="–" value="${esc(String(m.grade ?? ''))}" aria-label="Note"></td><td><input class="field in" type="datetime-local" data-k="exam" value="${toLocalInput(m.exam)}" aria-label="Prüfungstermin"></td><td><input class="field in" data-k="room" value="${esc(m.room || '')}" placeholder="Raum" aria-label="Raum"></td>
-                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button>${m.folder && alive(V.byId.get(m.folder)) ? '<button class="btn sm ghost" data-u="share" title="Ordner mit Skripten, Markierungen und Karten als Datei für die Lerngruppe">Teilen</button>' : ''}<button class="btn sm ghost" data-u="del" aria-label="Modul entfernen">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
+                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button>${m.folder && alive(V.byId.get(m.folder)) ? '<button class="btn sm ghost" data-u="share" title="Ordner mit Skripten, Markierungen und Karten als Datei für die Lerngruppe">Teilen</button>' : ''}${m.folder && alive(V.byId.get(m.folder)) && window.WBShare && window.WBSync ? '<button class="btn sm ghost" data-u="live" title="Alle Skripte des Moduls gemeinsam und live mit der Lerngruppe bearbeiten">Live</button>' : ''}<button class="btn sm ghost" data-u="del" aria-label="Modul entfernen">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
               <div class="unibar" style="margin-top:10px"><button class="btn" data-u="add">+ Modul</button><button class="btn ghost" data-u="csv">Notenübersicht (CSV)</button></div>
               <p class="note">Schnitt nach ECTS gewichtet, nur bestandene Noten (1,0–4,0), auf eine Nachkommastelle abgeschnitten wie in den meisten Prüfungsordnungen.</p>`;
           } else if (tab === 'learn') {
@@ -1568,6 +1723,7 @@
         d.addEventListener('change', async e => {
           const t = e.target, D = UNI.data();
           if (t.dataset.u === 'semsel') { D.cur = t.value; UNI.save(); render(); return; }
+          if (t.id === 'uGoal') { lsSet('pdfwb.uni.goal', t.value.trim()); render(); return; }
           if (t.dataset.wd) { const c = UNI.learnCfg(), w = +t.dataset.wd; c.days = t.checked ? [...new Set([...c.days, w])] : c.days.filter(x => x !== w); D.learn = c; UNI.save(); render(); return; }
           if (t.dataset.lc) { const c = UNI.learnCfg(); c[t.dataset.lc] = Math.max(0, +t.value || 0); D.learn = c; UNI.save(); render(); return; }
           if (t.dataset.done) { const [mid, i] = t.dataset.done.split(':'); UNI.toggleUnit(mid, +i); if (t.checked) toast('Erledigt ✓'); setTimeout(render, 250); return; }
@@ -1634,6 +1790,7 @@
             render();
           }
           else if (k === 'share') { const m = modRow(u); close(); shareModule(m); }
+          else if (k === 'live') { const m = modRow(u); close(); liveGroup(m); }
           else if (k === 'sem-other') { const name = await promptDlg('Neues Semester', 'Name', UNI.semesterFor(new Date(Date.now() + 183 * 864e5)).name, 'Anlegen'); if (name) { UNI.addSemester({ name }); render(); } }
           else if (k === 'add') { if (!D.cur) UNI.addSemester({}); UNI.addModule({ name: 'Neues Modul', color: COLORS[D.modules.length % COLORS.length] }); render(); const ins = $$('[data-k=name]', d); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); } }
           else if (k === 'del') { const m = modRow(u); if (await confirmDlg('Modul entfernen?', `„${m.name}“ wird aus der Übersicht entfernt. Der Ordner und die Dokumente bleiben.`, 'Entfernen', true)) { UNI.delModule(m.id); render(); } }
@@ -1862,6 +2019,7 @@
         <div class="fld"><span>Farbschema</span></div>
         <div class="thm">${[['', 'Wie das System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-th="${k}" aria-pressed="${k === th}">${l}</button>`).join('')}</div>
         <label class="fld"><span>Größe der Cover</span><input type="range" id="stTile" min="110" max="280" step="10" value="${tileSize()}" style="accent-color:var(--accent)"></label>
+        <label class="chkrow"><input type="checkbox" id="stOcrAuto" ${lsGet('pdfwb.ocr.auto') !== '0' ? 'checked' : ''}> Scans beim Importieren automatisch durchsuchbar machen (im Hintergrund)</label>
         <label class="fld"><span>Sprache</span><select class="field notranslate" id="stLang"><option value="de">Deutsch</option><option value="en" ${window.WBI18n && WBI18n.lang === 'en' ? 'selected' : ''}>English (beta, teilweise)</option></select></label>
         <label class="fld"><span>Ansicht</span><select class="field" id="stLayout"><option value="grid"${V.layout === 'grid' ? ' selected' : ''}>Kacheln</option><option value="list"${V.layout === 'list' ? ' selected' : ''}>Liste</option></select></label>
       </div>
@@ -1887,6 +2045,7 @@
         show(tab);
         if (AI) AI.renderSetup(d.querySelector('#stAI'), { onChange: renderAIState });
         const sl = d.querySelector('#stLang'); if (sl && window.WBI18n) sl.onchange = () => WBI18n.set(sl.value);
+        const oa = d.querySelector('#stOcrAuto'); if (oa) oa.onchange = () => lsSet('pdfwb.ocr.auto', oa.checked ? '1' : '0');
         d.addEventListener('click', e => {
           const t = e.target.closest('[data-t]'); if (t) { show(t.dataset.t); return; }
           const h = e.target.closest('[data-th]'); if (h) { setTheme(h.dataset.th); $$('[data-th]', d).forEach(x => x.setAttribute('aria-pressed', String(x === h))); return; }
@@ -2260,7 +2419,9 @@
     if (p.get('new') === 'notebook') newAction('notebook');
     if (p.get('view') === 'ledger') setTimeout(() => ledgerDialog(), 300);
     else setTimeout(recurringCheck, 1800);
+    setTimeout(offerAnswers, 4000);
     if (p.get('view') === 'uni') setTimeout(() => uniDialog(), 300);
+    if (p.get('gruppe') && UNI) setTimeout(() => joinGroup(p.get('gruppe')), 500);
     if (p.get('view') === 'ask') setTimeout(() => askLibrary(p.get('q') || ''), 300);
     if (p.get('new') || p.get('import') || p.get('view')) history.replaceState(null, '', 'library.html');
     watchStart(false);

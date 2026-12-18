@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root{
-  --desk:#eef0f4; --chrome:#f7f8fa; --raise:#ffffff; --line:#dde1e8; --line-2:#e8ebf0; --ink:#1b2130; --muted:#5f6878; --faint:#8a93a3;
+  --desk:#eef0f4; --chrome:#f7f8fa; --raise:#ffffff; --line:#dde1e8; --line-2:#e8ebf0; --ink:#1b2130; --muted:#5f6878; --faint:#687080;
   --accent:#1f4fd8; --accent-ink:#ffffff; --accent-soft:#e5ebfc; --danger:#c4352b; --ok:#1f9d55; --warn:#c77700;
   --shadow-1:0 1px 2px rgb(22 28 45 / .08), 0 2px 8px rgb(22 28 45 / .06);
   --shadow-2:0 2px 6px rgb(22 28 45 / .10), 0 14px 34px rgb(22 28 45 / .14);
@@ -111,6 +111,9 @@ svg.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .unibar.timer.on{padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft)}.tclock{font:600 20px var(--f-mono,monospace);font-variant-numeric:tabular-nums}.ldtiles .btn.sm{margin-top:6px}
 .lplan{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:46vh;overflow:auto}.lday{border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px}.lday.today{border-color:var(--accent)}
 .lit{display:flex;gap:6px;align-items:flex-start;border-left:3px solid var(--mc);background:var(--desk);border-radius:6px;padding:4px 6px;font-size:12.5px;line-height:1.3;cursor:pointer}.lit small{display:block;color:var(--muted);font-size:10.5px}.lit.exam{background:color-mix(in srgb,var(--danger) 12%,var(--desk));font-weight:600}.lit.rev{font-style:italic}
+.kubox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}.kubox .kuh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.kubar{height:8px;border-radius:4px;background:var(--desk);overflow:hidden;margin:8px 0}.kubar i{display:block;height:100%;background:var(--accent)}.kubox.watch .kubar i{background:#c27a00}.kubox.warn .kubar i,.kubox.over .kubar i{background:var(--danger)}.kubox.over,.kubox.warn{border-color:color-mix(in srgb,var(--danger) 50%,var(--line))}.kubox p{margin:4px 0}
+.glist{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}.gitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}.gitem:hover{border-color:var(--accent);background:var(--accent-soft)}.gitem span{flex:1}.gitem b{color:var(--accent);font-size:13px}
+.ocrchip{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:90;display:flex;align-items:center;gap:10px;max-width:min(420px,calc(100vw - 32px));padding:8px 8px 8px 14px;border-radius:14px;background:var(--raise);border:1px solid var(--line);box-shadow:0 10px 30px rgb(0 0 0 / .18);font-size:13px}.ocrchip span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ocrchip i{width:70px;height:6px;border-radius:3px;background:var(--desk);overflow:hidden;flex:none}.ocrchip i b{display:block;height:100%;background:var(--accent)}
 .unibar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .unistrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--mc);border-radius:12px;background:var(--raise);font-size:13.5px}.unistrip>span{flex:1;min-width:200px}.unistrip .ico{width:18px;height:18px;color:var(--mc)}
 .unitab .in{height:30px;padding:3px 7px;font-size:13px;min-width:0;width:100%}.unitab .num{width:62px}.unitab td:first-child{display:flex;align-items:center;gap:6px;min-width:180px}.unitab input[type=datetime-local]{width:190px}.mdot{width:10px;height:10px;border-radius:50%;background:var(--mc);flex:none}
@@ -379,6 +382,13 @@ svg.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .desktop.mac .side-head{padding-top:38px}
 .desktop.win .top{padding-right:150px}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+/* 2.3: Barrierefreiheit – höherer Kontrast, wenn im System eingestellt */
+@media (prefers-contrast: more){
+  :root{--line:#6b7383;--muted:#3a4150;--faint:#3a4150}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--line:#9aa3b2;--muted:#d2d7df;--faint:#d2d7df}}
+  :root[data-theme="dark"]{--line:#9aa3b2;--muted:#d2d7df;--faint:#d2d7df}
+  :focus-visible{outline:3px solid var(--accent)!important;outline-offset:2px}
+}
 </style>
 </head>
 <body>
