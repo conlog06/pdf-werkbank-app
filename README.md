@@ -50,9 +50,11 @@ Ab 2.2 baut die CI zusätzlich eine iOS-App (`PDF-Werkbank-<Version>-iOS-unsigni
   `IOS_TEAM_ID` (Team-ID), `IOS_P12` (Base64 des Zertifikats „Apple Distribution“ als .p12) und `IOS_P12_PASSWORD`, `IOS_PROFILE` (Base64 eines App-Store-Provisioning-Profils für `de.loggx.pdfwerkbank`), `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY` (Inhalt der .p8-Datei eines App-Store-Connect-API-Schlüssels mit der Rolle „App Manager“). Vorher in App Store Connect einmal die App mit dieser Bundle-ID anlegen.
 - **Einfachste Variante:** die Web-App in Safari öffnen und „Zum Home-Bildschirm“ wählen; sie läuft im Vollbild, offline und mit Apple Pencil.
 
-## Android-Widget „Heute“
+## Belegeingang aus dem Postfach
 
 Ab 2.4 holt die Desktop-App Rechnungen aus einem Mail-Postfach (Rechnungen → Belege → Automatischer Eingang). Das Postfach wird per IMAP nur lesend geöffnet, geladen werden nur PDF-Anhänge; die Zugangsdaten liegen verschlüsselt in `imap.bin`. GMX, WEB.DE und Gmail brauchen meist ein App-Passwort, Outlook.com und Microsoft 365 erlauben diesen Weg nicht.
+
+## Android-Widget „Heute“
 
 Ab 2.3 gibt es auf Android ein Startbildschirm-Widget (lange auf den Startbildschirm tippen → Widgets → PDF Werkbank): nächste Vorlesung, heutiger Lernstoff, nächste Prüfung. Die App schreibt die Daten über Capacitor Preferences; das Widget aktualisiert sich beim Verlassen der App und alle 30 Minuten.
 
