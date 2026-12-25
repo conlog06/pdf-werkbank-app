@@ -52,6 +52,8 @@ Ab 2.2 baut die CI zusätzlich eine iOS-App (`PDF-Werkbank-<Version>-iOS-unsigni
 
 ## Android-Widget „Heute“
 
+Ab 2.4 holt die Desktop-App Rechnungen aus einem Mail-Postfach (Rechnungen → Belege → Automatischer Eingang). Das Postfach wird per IMAP nur lesend geöffnet, geladen werden nur PDF-Anhänge; die Zugangsdaten liegen verschlüsselt in `imap.bin`. GMX, WEB.DE und Gmail brauchen meist ein App-Passwort, Outlook.com und Microsoft 365 erlauben diesen Weg nicht.
+
 Ab 2.3 gibt es auf Android ein Startbildschirm-Widget (lange auf den Startbildschirm tippen → Widgets → PDF Werkbank): nächste Vorlesung, heutiger Lernstoff, nächste Prüfung. Die App schreibt die Daten über Capacitor Preferences; das Widget aktualisiert sich beim Verlassen der App und alle 30 Minuten.
 
 ## Stundenplan-Abo
