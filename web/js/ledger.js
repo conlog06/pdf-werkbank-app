@@ -295,5 +295,41 @@
     for (const e of expenses) { const d = pDate(e.date); if (!d || d.getFullYear() !== year || e.total == null) continue; const bu = klein ? '' : e.vatRate === 7 ? 8 : e.vatRate === 19 || (e.vat && +e.vat > 0) ? 9 : ''; rows.push([amt(+e.total), '"S"', '"EUR"', '', '', '', SKR03[e.cat] || 4900, 1200, bu, ddmm(d), q(e.no || ''), '', '', q(`${e.merchant || ''} ${e.cat || ''}`.trim())].join(';')); }
     return { csv: [head, cols, ...rows].join('\r\n') + '\r\n', n: rows.length };
   }
-  global.WBLedger = { datev, SKR03, ku, parseBank, matchBank, times, customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
+  /* ---------- 2.4: Mahnlauf ----------
+   * Welche Rechnung ist wie weit überfällig, welche Stufe ist als Nächstes dran und ab wann?
+   * Erinnerung: grace Tage nach Fälligkeit. Danach je Stufe, wenn die im Schreiben gesetzte Frist (10 bzw. 7 Tage) plus grace vorbei ist. */
+  const dunCfg = () => { let c = {}; try { c = JSON.parse(lsGet('pdfwb.dun') || '{}'); } catch (e) { /* egal */ } return { grace: 3, fee2: 5, fee3: 10, attach: true, ...c }; };
+  const setDunCfg = c => { lsSet('pdfwb.dun', JSON.stringify({ ...dunCfg(), ...c })); emit(); };
+  function dunning(now = Date.now()) {
+    const c = dunCfg();
+    return load().filter(i => status(i) === 'overdue' && !i.noDun).map(inv => {
+      const rem = inv.reminders || [], last = rem[rem.length - 1], level = rem.length + 1;
+      const from = last ? last.at + (last.level === 1 ? 10 : 7) * DAY : +dueOf(inv), readyAt = from + (c.grace + (last ? 0 : 1)) * DAY;
+      return { inv, level: Math.min(3, level), end: level > 3, readyAt, ready: level <= 3 && now >= readyAt, days: Math.floor((now - +dueOf(inv)) / DAY), fee: level === 2 ? c.fee2 : level === 3 ? c.fee3 : 0 };
+    }).sort((a, b) => b.ready - a.ready || b.days - a.days);
+  }
+
+  /* ---------- 2.4: Projekt-Übersicht je Kunde ----------
+   * Netto-Rechnungsbeträge (Kleinunternehmer: brutto = netto) gegen erfasste Stunden = tatsächlich verdienter Stundenlohn.
+   * Eine Rechnung über mehrere Projekte wird nach Stunden aufgeteilt. */
+  const netOf = i => (+i.total || 0) - (+i.tax || 0);
+  function project(cid) {
+    const c = customers.get(cid); if (!c) return null;
+    const mine = x => x.cid === cid || (!x.cid && nameOf(x.to || x.customer).toLowerCase() === c.name.toLowerCase());
+    const invoices = list().filter(mine), offs = offers.list().filter(mine), T = TM.all().filter(t => t.cid === cid && t.end);
+    const h = l => l.reduce((s, t) => s + times.hours(t), 0), P = new Map();
+    for (const t of T) { const k = t.project || 'Ohne Projekt'; if (!P.has(k)) P.set(k, []); P.get(k).push(t); }
+    const projects = [...P.entries()].map(([name, ts]) => {
+      const nos = [...new Set(ts.map(t => t.billed).filter(Boolean))]; let net = 0;
+      for (const no of nos) { const i = invoices.find(x => x.no === no); if (!i) continue; const all = T.filter(t => t.billed === no); net += netOf(i) * h(all.filter(t => ts.includes(t))) / (h(all) || 1); }
+      const bh = h(ts.filter(t => t.billed));
+      return { name, hours: h(ts), billedHours: bh, open: ts.filter(t => !t.billed).map(t => t.id), openHours: h(ts.filter(t => !t.billed)), invoices: nos, net, rate: bh ? net / bh : null };
+    }).sort((a, b) => b.hours - a.hours);
+    const net = invoices.reduce((s, i) => s + netOf(i), 0), hours = h(T);
+    // Stundenlohn nur aus Rechnungen mit erfassten Stunden, sonst sähe er zu hoch aus
+    const withH = invoices.filter(i => T.some(t => t.billed === i.no)), rh = l => h(T.filter(t => l.some(i => i.no === t.billed))), rate = l => { const x = rh(l); return x ? l.reduce((s, i) => s + netOf(i), 0) / x : null; };
+    return { c, invoices, offers: offs, projects, hours, net, open: invoices.filter(i => !i.paid).reduce((s, i) => s + (+i.total || 0), 0), offered: offs.reduce((s, o) => s + netOf(o), 0),
+      rate: rate(withH), ratedHours: rh(withH), rated: withH.length, unrated: invoices.length - withH.length, looseHours: h(T.filter(t => !t.billed)), paidRate: rate(withH.filter(i => i.paid)), unpaidRated: withH.filter(i => !i.paid).length };
+  }
+  global.WBLedger = { dunCfg, setDunCfg, dunning, project, datev, SKR03, ku, parseBank, matchBank, times, customers, offers, recurring, anlage, anlagePdf, KZ, add, update, remove, list, status, dueOf, reminderPdf, euer, LEVEL, onChange: f => { listeners.add(f); return () => listeners.delete(f); }, fmt: { de, eur, pDate } };
 })(window);

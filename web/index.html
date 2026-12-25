@@ -212,7 +212,7 @@ output{font:11.5px var(--f-mono);color:var(--ink);min-width:3.6em;font-variant-n
 /* Menü und Formulare */
 .pgtools{display:flex;align-items:center;gap:2px}
 .menuwrap{position:relative}
-.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:270px;max-height:min(70vh,560px);overflow-y:auto;background:var(--raise);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgb(0 0 0 / .18);padding:6px;display:flex;flex-direction:column}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:270px;max-height:min(80vh,720px);overflow-y:auto;background:var(--raise);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgb(0 0 0 / .18);padding:6px;display:flex;flex-direction:column}
 .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 12px;border-radius:6px;font-size:13.5px;cursor:pointer;color:var(--ink)}
 .menu button:hover,.menu button:focus-visible{background:var(--accent-soft);outline:none}
 .menu button.danger{color:var(--danger)}
@@ -309,8 +309,8 @@ output{font:11.5px var(--f-mono);color:var(--ink);min-width:3.6em;font-variant-n
 .verlist .ver{gap:8px;flex-wrap:wrap}
 .tour{position:fixed;inset:0;z-index:500}
 .tspot{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgb(10 14 22 / .55);transition:all .25s ease;pointer-events:none;outline:2px solid var(--accent)}
-.tbox{position:fixed;background:var(--raise);color:var(--ink);border-radius:14px;padding:14px 16px;box-shadow:0 20px 60px rgb(0 0 0 / .35);transition:top .25s,left .25s}
-.tbox small{color:var(--muted);font:600 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.06em}.tbox h3{margin:4px 0 6px;font-size:16px}.tbox p{margin:0 0 12px;font-size:13.5px;line-height:1.5}
+.tourbox{position:fixed;background:var(--raise);color:var(--ink);border-radius:14px;padding:14px 16px;box-shadow:0 20px 60px rgb(0 0 0 / .35);transition:top .25s,left .25s}
+.tourbox small{color:var(--muted);font:600 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.06em}.tourbox h3{margin:4px 0 6px;font-size:16px}.tourbox p{margin:0 0 12px;font-size:13.5px;line-height:1.5}
 /* Version 1.9 */
 .row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .btn.sm{height:28px;padding:0 9px;font-size:12px}
@@ -759,6 +759,7 @@ body:not(.present) #presNum{display:none}
   :root[data-theme="dark"]{--line:#9aa3b2;--muted:#d2d7df;--faint:#d2d7df}
   :focus-visible{outline:3px solid var(--accent)!important;outline-offset:2px}
 }
+.s2link{white-space:nowrap}.s2link[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -827,6 +828,8 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="mailmerge">Serienbrief …</button>
         <button role="menuitem" data-act="batch">Stapelverarbeitung …</button>
         <button role="menuitem" data-act="tolib" id="mToLib" hidden>In die Bibliothek übernehmen</button>
+        <button role="menuitem" data-act="versions" id="mVersions" hidden>Versionsverlauf …</button>
+        <button role="menuitem" data-act="savever">Version mit Namen speichern …</button>
         </div></div>
         <div class="mg" data-g="share" role="group" aria-label="Teilen"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="users"></i><span>Teilen</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="collab" id="mCollab">Gemeinsam bearbeiten (Link) …</button>
@@ -856,33 +859,36 @@ body:not(.present) #presNum{display:none}
         <button role="menuitem" data-act="extract">Seite(n) als eigene PDF speichern</button>
         <button role="menuitem" data-act="del" class="m-only danger">Seite löschen</button>
         </div></div>
-        <div class="mg" data-g="tools" role="group" aria-label="Werkzeuge"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="sliders"></i><span>Werkzeuge</span><i data-i="chev"></i></button><div class="mgi" role="none">
+        <div class="mg" data-g="learn" role="group" aria-label="Lernen"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="cards"></i><span>Lernen</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="record">Vorlesung aufnehmen</button>
         <button role="menuitem" data-act="recordings">Aufnahmen …</button>
+        <button role="menuitem" data-act="transcript">Transkript der Aufnahmen …</button>
+        <button role="menuitem" data-act="slides">Folien mit Mitschrift koppeln …</button>
         <button role="menuitem" data-act="learn">Lernkarten und Quiz</button>
+        <button role="menuitem" data-act="cardsx">Lernkarten: Anki und Lerngruppe …</button>
+        <button role="menuitem" data-act="exam">Probeklausur …</button>
+        <button role="menuitem" data-act="mindmap">Mindmap …</button>
+        <button role="menuitem" data-act="cite">Zitieren und Quellenangabe …</button>
+        <button role="menuitem" data-act="formula">Formel als LaTeX …</button>
+        <button role="menuitem" data-act="studystats">Lernstatistik und Pomodoro …</button>
+        </div></div>
+        <div class="mg" data-g="tools" role="group" aria-label="Werkzeuge"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="sliders"></i><span>Werkzeuge</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="tasks">Aufgaben</button>
         <button role="menuitem" data-act="searchlib" id="mSearchLib" hidden>In allen Dokumenten suchen …</button>
         <button role="menuitem" data-act="hw2text">Handschrift in Text …</button>
-        <button role="menuitem" data-act="transcript">Transkript der Aufnahmen …</button>
         <button role="menuitem" data-act="asklib">Bibliothek fragen (KI) …</button>
-        <button role="menuitem" data-act="cardsx">Lernkarten: Anki und Lerngruppe …</button>
-        <button role="menuitem" data-act="contract">Vertrag auswerten …</button>
-        <button role="menuitem" data-act="cite">Zitieren und Quellenangabe …</button>
-        <button role="menuitem" data-act="exam">Probeklausur …</button>
-        <button role="menuitem" data-act="mindmap">Mindmap …</button>
-        <button role="menuitem" data-act="studystats">Lernstatistik und Pomodoro …</button>
-        <button role="menuitem" data-act="formula">Formel als LaTeX …</button>
-        <button role="menuitem" data-act="receipts">Belege scannen …</button>
-        <button role="menuitem" data-act="a11y">Barrierefreiheit prüfen …</button>
         <button role="menuitem" data-act="ocr">Texterkennung (OCR) …</button>
         <button role="menuitem" data-act="compress">PDF verkleinern …</button>
-        <button role="menuitem" data-act="redactsearch">Suchen und schwärzen …</button>
         <button role="menuitem" data-act="compare">Vergleichen …</button>
-        <button role="menuitem" data-act="versions" id="mVersions" hidden>Versionsverlauf …</button>
-        <button role="menuitem" data-act="savever">Version mit Namen speichern …</button>
-        <button role="menuitem" data-act="ledger">Rechnungen und Mahnungen …</button>
         <button role="menuitem" data-act="dictate">Diktieren in ein Textfeld</button>
         <button role="menuitem" data-act="stats">Dokument-Statistik</button>
+        </div></div>
+        <div class="mg" data-g="office" role="group" aria-label="Büro"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="receipt"></i><span>Büro</span><i data-i="chev"></i></button><div class="mgi" role="none">
+        <button role="menuitem" data-act="ledger">Rechnungen und Mahnungen …</button>
+        <button role="menuitem" data-act="receipts">Belege scannen …</button>
+        <button role="menuitem" data-act="contract">Vertrag auswerten …</button>
+        <button role="menuitem" data-act="redactsearch">Suchen und schwärzen …</button>
+        <button role="menuitem" data-act="a11y">Barrierefreiheit prüfen …</button>
         </div></div>
         <div class="mg" data-g="view" role="group" aria-label="Ansicht"><button type="button" class="mgh" role="menuitem" aria-haspopup="true" aria-expanded="false"><i data-i="eye"></i><span>Ansicht</span><i data-i="chev"></i></button><div class="mgi" role="none">
         <button role="menuitem" data-act="fit" class="m-only">Auf Seitenbreite zoomen</button>
@@ -1170,6 +1176,7 @@ body:not(.present) #presNum{display:none}
 <script src="js/share.js"></script>
 <script src="js/content-engine.js"></script>
 <script src="js/calc.js"></script>
+<script src="js/version.js"></script>
 <script src="js/diag.js"></script>
 <script src="js/report.js"></script>
 <script src="js/palette.js"></script>

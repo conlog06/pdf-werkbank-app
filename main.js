@@ -366,6 +366,7 @@ function smtpTransport(c) {
   return nodemailer.createTransport({ host: c.host, port: +c.port || 587, secure: +c.port === 465, requireTLS: +c.port === 587, auth: c.user ? { user: c.user, pass: c.pass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 });
 }
 ipcMain.handle('mail', wrap(async a => {
+  if (/^imap-/.test(a.op || '')) return imap(a);
   const cur = readSecret('smtp.bin') || {};
   if (a.op === 'config') return cur.host ? { host: cur.host, port: cur.port, user: cur.user, from: cur.from, bcc: cur.bcc !== false, hasPass: !!cur.pass } : {};
   if (a.op === 'save') {
@@ -388,6 +389,51 @@ ipcMain.handle('mail', wrap(async a => {
   }
   throw new Error('unbekannt');
 }));
+/* ---------- Belegeingang (2.4): Rechnungen aus einem Postfach holen (IMAP) ----------
+ * Das Postfach wird nur lesend geöffnet: nichts wird gelöscht, verschoben oder als gelesen markiert. Geladen werden nur
+ * PDF-Anhänge. Zugangsdaten verschlüsselt in imap.bin, Übertragung immer verschlüsselt (TLS oder STARTTLS). */
+const INVOICE_RE = /rechnung|invoice|beleg|quittung|receipt|faktura|gutschrift|zahlungsbest/i;
+async function withImap(c, fn) {
+  if (!c.host || !c.user) throw new Error('Server und Benutzer angeben');
+  const { ImapFlow } = require('imapflow'), port = +c.port || 993, local = /^(127\.0\.0\.1|localhost)$/.test(c.host);
+  const cl = new ImapFlow({ host: c.host, port, secure: port === 993, doSTARTTLS: port === 993 || local ? undefined : true, auth: { user: c.user, pass: c.pass || '' }, logger: false, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 60000 });
+  cl.on('error', e => log('imap', e.message || String(e)));
+  try { await cl.connect(); }
+  catch (e) { throw new Error(e.authenticationFailed ? 'Anmeldung abgelehnt. Bei Gmail, GMX und WEB.DE muss IMAP eingeschaltet sein, meist braucht es ein App-Passwort. Outlook.com und Microsoft 365 nehmen keine Passwort-Anmeldung an.' : `Keine Verbindung zu ${c.host}: ${e.message || e}`); }
+  try { return await fn(cl); } finally { await cl.logout().catch(() => cl.close()); }
+}
+const pdfParts = (n, out = []) => { if (!n) return out; if (n.childNodes) n.childNodes.forEach(x => pdfParts(x, out)); else { const name = (n.dispositionParameters && n.dispositionParameters.filename) || (n.parameters && n.parameters.name) || ''; if (n.type === 'application/pdf' || /\.pdf$/i.test(name)) out.push({ part: n.part || '1', name: name || 'Anhang.pdf', size: n.size || 0 }); } return out; };
+async function imap(a) {
+  const cur = readSecret('imap.bin') || {};
+  if (a.op === 'imap-config') return cur.host ? { host: cur.host, port: cur.port, user: cur.user, hasPass: !!cur.pass } : {};
+  if (a.op === 'imap-save') {
+    if (!a.host) { try { fs.unlinkSync(secretFile('imap.bin')); } catch (e) { /* weg */ } return {}; }
+    const c = { host: String(a.host).trim(), port: +a.port || 993, user: a.user || '', pass: a.pass || (cur.host === a.host && cur.user === a.user ? cur.pass : '') || '' };
+    await withImap(c, async cl => { await cl.mailboxOpen(a.box || 'INBOX', { readOnly: true }).catch(() => { throw new Error(`Den Mail-Ordner „${a.box}“ gibt es nicht. „Testen“ zeigt die vorhandenen.`); }); });
+    writeSecret('imap.bin', c); return {};
+  }
+  if (a.op === 'imap-test') return withImap({ ...a, pass: a.pass || (cur.host === a.host && cur.user === a.user ? cur.pass : '') }, async cl => ({ boxes: (await cl.list()).filter(b => !(b.flags && b.flags.has('\\Noselect'))).map(b => b.path) }));
+  if (a.op === 'imap-fetch') return withImap(cur, async cl => {
+    const box = await cl.mailboxOpen(a.box || 'INBOX', { readOnly: true }), validity = String(box.uidValidity), files = [];
+    let last = String(a.validity || '') === validity ? +a.last || 0 : 0;
+    // beim ersten Mal die letzten 30 Tage, danach nur Neues; höchstens 200 Mails und 40 Anhänge je Abruf
+    const uids = ((await cl.search(last ? { uid: `${last + 1}:*` } : { since: new Date(Date.now() - 30 * 864e5) }, { uid: true })) || []).filter(u => u > last).sort((x, y) => x - y).slice(0, 200);
+    const msgs = []; if (uids.length) for await (const m of cl.fetch(uids.join(','), { uid: true, envelope: true, bodyStructure: true }, { uid: true })) msgs.push(m);
+    for (const m of msgs.sort((x, y) => x.uid - y.uid)) {
+      const from = (m.envelope.from && m.envelope.from[0]) || {}, subject = m.envelope.subject || '', hits = pdfParts(m.bodyStructure).filter(p => p.size < 30e6 && (a.all || INVOICE_RE.test(subject + ' ' + p.name)));
+      if (files.length + hits.length > 40) break; // Rest beim nächsten Mal
+      for (const p of hits) {
+        const d = await cl.download(String(m.uid), p.part, { uid: true }), chunks = []; if (!d || !d.content) continue;
+        for await (const ch of d.content) chunks.push(ch);
+        const buf = Buffer.concat(chunks); if (buf.subarray(0, 1024).includes('%PDF')) files.push({ name: p.name, bytes: new Uint8Array(buf), from: from.name || from.address || '', subject, date: +new Date(m.envelope.date || 0) });
+      }
+      last = m.uid;
+    }
+    log('imap', `${msgs.length} neue Mails, ${files.length} PDF-Anhänge`);
+    return { files, last: last || Math.max(0, (+box.uidNext || 1) - 1), validity };
+  });
+  throw new Error('unbekannt');
+}
 /* Ordner: nur Ordner, die der Nutzer gewählt oder als Vorschlag bestätigt hat */
 const home = () => app.getPath('home');
 function folderPresets() {

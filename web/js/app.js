@@ -1003,7 +1003,7 @@ async function openFiles(files, mode, noAsk) {
     if (mode === 'replace') {
       oldIds.forEach(dropSource);
       S.blankSrc = null; S.paperSrc.clear();
-      S.bookmarks = marks; S.formVals = {}; S.formTouched.clear(); S.recs = []; S.cards = []; S.audio = new Map(); if (S.player) closePlayer(); S.cite = null; S.exams = []; S.receipts = []; S.einv = null;
+      S.bookmarks = marks; S.formVals = {}; S.formTouched.clear(); S.recs = []; S.cards = []; S.audio = new Map(); if (S.player) closePlayer(); S.slides = null; S.cite = null; S.exams = []; S.receipts = []; S.einv = null;
       S.pages = added; S.docName = pdfs[0].name; S.sample = false;
       S.hist = []; S.fut = []; S.dirty = false; S.cur = 0; S.sel = null; S.selPages.clear(); S.find = null;
       $('#findInput').value = ''; $('#findCount').textContent = '';
@@ -1238,6 +1238,7 @@ function markThumbSel() {
 
 /* ---------- Seite, Zoom, Status ---------- */
 function setCurrent(i, fromScroll) {
+  if (i !== S.cur) setTimeout(slidesFromNotes, 0);
   if (i < 0 || i >= S.pages.length) return;
   const changed = i !== S.cur;
   S.cur = i;
@@ -3449,7 +3450,7 @@ function docState(imgIds) {
     v: 1, savedAt: Date.now(), docName: S.docName, meta: S.meta, pages: S.pages, srcIds: [...S.sources.keys()],
     images: [...S.images].filter(([id]) => imgIds.has(id)), uidN, blankSrc: S.blankSrc, dirty: S.dirty,
     bookmarks: S.bookmarks, formVals: S.formVals, formTouched: [...S.formTouched], paperSrc: [...S.paperSrc],
-    recs: S.recs || [], cards: S.cards || [], cite: S.cite || null, exams: S.exams || [], receipts: S.receipts || [],
+    recs: S.recs || [], cards: S.cards || [], cite: S.cite || null, exams: S.exams || [], receipts: S.receipts || [], slides: S.slides || null,
   };
 }
 /* gespeicherten Stand in den Editor laden (Sitzung oder Bibliothek) */
@@ -3464,7 +3465,7 @@ async function applyState(sess, sourceOf) {
   S.images = new Map(sess.images || []);
   S.pages = sess.pages; S.docName = sess.docName; S.meta = sess.meta || S.meta; S.blankSrc = sess.blankSrc || null;
   S.recs = sess.recs || []; S.cards = sess.cards || []; S.audio = new Map(); savedAud.clear();
-  S.cite = sess.cite || null; S.exams = sess.exams || []; S.receipts = sess.receipts || []; S.einv = null;
+  S.slides = sess.slides || null; S.cite = sess.cite || null; S.exams = sess.exams || []; S.receipts = sess.receipts || []; S.einv = null;
   S.bookmarks = sess.bookmarks || []; S.formVals = sess.formVals || {}; S.formTouched = new Set(sess.formTouched || []); S.paperSrc = new Map(sess.paperSrc || []);
   S.sample = false; S.dirty = !!sess.dirty; S.hist = []; S.fut = []; S.cur = 0;
   await Promise.all(S.pages.filter(hasCE).map(ensureDerived));
@@ -5806,7 +5807,7 @@ const HUB = [
   ['Bearbeiten', [['objects', 'Inhalte bearbeiten', 'Texte, Bilder und Flächen der PDF verschieben, löschen, ändern', 'objects', 'tool'], ['edittext', 'Text ändern', 'Vorhandenen Text direkt umschreiben', 'edittext', 'tool'], ['redact', 'Schwärzen', 'Bereich schwärzen, Text wird gelöscht', 'redact', 'tool'], ['redactsearch', 'Suchen und schwärzen', 'Namen, E-Mails, IBANs im ganzen Dokument', 'redact'], ['wm', 'Wasserzeichen', 'Text quer über die Seiten', 'stamp'], ['pn', 'Seitenzahlen', 'Nummerieren in vielen Formaten', 'list']]],
   ['Einfügen', [['field', 'Formularfeld', 'Textfeld, Kästchen, Auswahl, Unterschrift', 'field'], ['detectfields', 'Formular erkennen', 'Linien und Kästchen werden zu Feldern', 'field'], ['table', 'Tabelle', 'Aus Excel einfügen oder eintippen', 'grid'], ['calc', 'Rechner und Live-Graphen', 'Formeln, Funktionen, Statistik', 'calc'], ['qr', 'QR-Code', 'Link oder Text als QR-Code', 'qr'], ['photos', 'Fotos oder Scans', 'Bilder als neue Seiten', 'image']]],
   ['Seiten', [['organize', 'Seitenübersicht', 'Alle Seiten sortieren, drehen, löschen', 'grid'], ['blank', 'Neue Seite / Notizpapier', 'Leer, liniert, kariert, punktiert', 'blank'], ['merge', 'PDF anhängen', 'Weitere PDF ans Ende', 'add'], ['extract', 'Seiten extrahieren', 'Auswahl als eigene PDF', 'extract']]],
-  ['Lernen und Uni', [['record', 'Vorlesung aufnehmen', 'Ton mit deinen Notizen verknüpft', 'mic'], ['learn', 'Lernkarten und Quiz', 'Aus Markierungen oder mit KI', 'cards'], ['tasks', 'Aufgaben', 'Aus Kommentaren, mit Fristen', 'tasks'], ['searchlib', 'In allen Dokumenten suchen', 'Ein Begriff, alle Skripte', 'search'], ['split', 'Zweites Dokument daneben', 'Skript neben Übungsblatt', 'split'], ['hw2text', 'Handschrift in Text', 'Geschriebenes wird tippbar', 'text'], ['cite', 'Zitieren', 'Quelle mit Seitenzahl, BibTeX', 'quote'], ['exam', 'Probeklausur', 'KI stellt und korrigiert', 'exam'], ['mindmap', 'Mindmap', 'Kapitel und Markierungen', 'mindmap'], ['studystats', 'Lernstatistik', 'Zeit, Serie, Pomodoro', 'chart'], ['formula', 'Formel als LaTeX', 'Für Word, Notion, LaTeX', 'sigma'], ['transcript', 'Transkript', 'Vorlesung als Text, durchsuchbar', 'mic'], ['asklib', 'Bibliothek fragen', 'KI-Antworten aus allen Skripten', 'spark'], ['cardsx', 'Anki und Lerngruppe', 'Karten austauschen', 'cards']]],
+  ['Lernen und Uni', [['record', 'Vorlesung aufnehmen', 'Ton mit deinen Notizen verknüpft', 'mic'], ['slides', 'Folien koppeln', 'Folien neben der Mitschrift, blättern gemeinsam', 'split'], ['learn', 'Lernkarten und Quiz', 'Aus Markierungen oder mit KI', 'cards'], ['tasks', 'Aufgaben', 'Aus Kommentaren, mit Fristen', 'tasks'], ['searchlib', 'In allen Dokumenten suchen', 'Ein Begriff, alle Skripte', 'search'], ['split', 'Zweites Dokument daneben', 'Skript neben Übungsblatt', 'split'], ['hw2text', 'Handschrift in Text', 'Geschriebenes wird tippbar', 'text'], ['cite', 'Zitieren', 'Quelle mit Seitenzahl, BibTeX', 'quote'], ['exam', 'Probeklausur', 'KI stellt und korrigiert', 'exam'], ['mindmap', 'Mindmap', 'Kapitel und Markierungen', 'mindmap'], ['studystats', 'Lernstatistik', 'Zeit, Serie, Pomodoro', 'chart'], ['formula', 'Formel als LaTeX', 'Für Word, Notion, LaTeX', 'sigma'], ['transcript', 'Transkript', 'Vorlesung als Text, durchsuchbar', 'mic'], ['asklib', 'Bibliothek fragen', 'KI-Antworten aus allen Skripten', 'spark'], ['cardsx', 'Anki und Lerngruppe', 'Karten austauschen', 'cards']]],
   ['Büro', [['template', 'Neu aus Vorlage', 'Rechnung, Angebot, Planer', 'template'], ['sign', 'Digital signieren', 'Mit Zertifikat, prüfbar', 'sig'], ['verifysig', 'Signaturen prüfen', 'Wer, wann, unverändert?', 'check'], ['convert', 'Umwandeln', 'Word, Excel, Bilder, Text', 'convert'], ['autotoc', 'Inhaltsverzeichnis', 'Aus Überschriften, als Lesezeichen', 'toc'], ['headfoot', 'Kopf- und Fußzeilen', 'Titel, Datum, Seitenzahlen', 'hf'], ['einvoice', 'E-Rechnung ansehen', 'ZUGFeRD und XRechnung lesen', 'xml'], ['receipts', 'Belege scannen', 'Kassenbons erfassen, CSV', 'receipt'], ['mailmerge', 'Serienbrief', 'Platzhalter plus Tabelle', 'mail'], ['batch', 'Stapelverarbeitung', 'Viele PDFs auf einmal', 'layers'], ['pdfa', 'PDF/A speichern', 'Archivformat für Behörden', 'archive'], ['a11y', 'Barrierefreiheit', 'Prüfen und verbessern', 'access'], ['contract', 'Vertrag auswerten', 'Fristen, Kosten, Klauseln', 'sig'], ['ledger', 'Rechnungen und Mahnungen', 'Offene Posten, EÜR', 'receipt']]],
   ['Werkzeuge', [['ocr', 'Texterkennung (OCR)', 'Scans durchsuchbar machen', 'scan'], ['compress', 'PDF verkleinern', 'Fotos und Scans komprimieren', 'compress'], ['compare', 'Vergleichen', 'Zwei Fassungen Wort für Wort', 'compare'], ['stats', 'Dokument-Statistik', 'Wörter, Lesezeit, Elemente', 'list'], ['dictate', 'Diktieren', 'Sprache in ein Textfeld', 'comment'], ['speak', 'Vorlesen', 'Ab dieser Seite vorlesen', 'book']]],
   ['Speichern und teilen', [['cloudsave', 'In der Cloud speichern', 'Dropbox, iCloud, Nextcloud, Ordner', 'cloud'], ['cloudopen', 'Aus der Cloud öffnen', 'PDF aus deinem Cloud-Speicher', 'cloud'], ['collab', 'Gemeinsam bearbeiten', 'Link für Live-Zusammenarbeit', 'users'], ['werkbank', 'Werkbank-Datei', 'Bearbeitbar weitergeben (.werkbank)', 'save'], ['secure', 'Mit Passwort', 'AES-256 verschlüsselt speichern', 'lock'], ['marks', 'Kommentare als Text', 'Alle Markierungen mit Seitenzahl', 'note']]],
@@ -5857,7 +5858,7 @@ async function recStart() {
   mr.onstop = recFinish;
   mr.start(1000);
   if (S.player) closePlayer();
-  recBar(); txLiveStart();
+  recBar(); txLiveStart(); if (S2.link) slidesCue();
   $('#btnRec') && $('#btnRec').setAttribute('aria-pressed', 'true');
   toast('Aufnahme läuft · alles, was du jetzt schreibst, wird mit der Stelle in der Aufnahme verknüpft');
 }
@@ -5937,6 +5938,7 @@ async function openPlayer(rid, at) {
   const tick = () => {
     const t = au.currentTime * 1000, prev = S.player.t;
     $('.pt', bar).textContent = fmtDur(t); if (!range.matches(':active')) range.value = au.currentTime;
+    slidesAtTime(r.id, t);
     if (Math.abs(t - prev) > 1) {
       const lo = Math.min(t, prev), hi = Math.max(t, prev);
       S.player.t = t;
@@ -6092,9 +6094,19 @@ function renderLearn() {
     (cards.length ? cards.map(c => `<button class="sitem" data-card="${c.id}"><span class="dot" style="background:${(c.due || 0) <= Date.now() ? 'var(--accent)' : c.reps >= 3 ? '#1f9d55' : '#c9ced8'}"></span><span class="tx">${esc(c.front.length > 110 ? c.front.slice(0, 108) + '…' : c.front)}<small>${(c.due || 0) <= Date.now() ? 'fällig' : 'in ' + Math.max(1, Math.round((c.due - Date.now()) / DAYMS)) + ' Tagen'}${c.ai ? ' · KI' : ''}</small></span>${pg(c)}</button>`).join('')
       : `<p class="sempty">Markiere wichtige Stellen mit dem Textmarker und tippe auf <b>Aus Markierungen</b>: Daraus werden Lückentexte. Ein Kommentar an der Markierung wird zur Frage. Gelernt wird mit Wiederholung im passenden Abstand.</p>`);
 }
-function studyOverlay(mode = 'learn') {
+const cardWeak = c => (c.lapses || 0) >= 2 || ((c.reps || c.lapses) && (c.ef || 2.5) < 2.1);
+/* Kapitel zu einer Seite (letztes Lesezeichen davor), für die Auswertung nach Themen */
+function chapterName(pid) {
+  const n = pid ? S.pages.findIndex(p => p.id === pid) : -1; if (n < 0) return '';
+  let best = '', bi = -1;
+  const walk = l => l.forEach(b => { const i = S.pages.findIndex(p => p.id === b.pid); if (i >= 0 && i <= n && i >= bi) { bi = i; best = b.title; } walk(b.kids || []); });
+  walk(S.bookmarks || []);
+  return /^Seite \d+$/.test(best) ? '' : best;
+}
+/* mode: learn | quiz; pick: due (fällige) | weak (oft falsche) | all */
+function studyOverlay(mode = 'learn', which = 'due') {
   const all = S.cards || [];
-  let queue = mode === 'quiz' ? [...all].sort(() => Math.random() - 0.5).slice(0, 10) : cardsDue().sort((a, b) => (a.due || 0) - (b.due || 0));
+  let queue = mode === 'learn' && which !== 'due' ? all.filter(c => which === 'all' || cardWeak(c)).sort((a, b) => (a.ef || 2.5) - (b.ef || 2.5)) : mode === 'quiz' ? [...all].sort(() => Math.random() - 0.5).slice(0, 10) : cardsDue().sort((a, b) => (a.due || 0) - (b.due || 0));
   if (!queue.length) { toast(mode === 'quiz' ? 'Für ein Quiz braucht es mindestens 4 Lernkarten.' : 'Heute ist nichts mehr fällig. 🎉'); return; }
   if (mode === 'quiz' && all.length < 4) { toast('Für ein Quiz braucht es mindestens 4 Lernkarten.'); return; }
   const el = document.createElement('div'); el.className = 'study';
@@ -6199,12 +6211,13 @@ function libSearchDialog() {
 
 /* ---------- 4. Zweites Dokument daneben ---------- */
 const S2 = { el: null, pdf: null, name: '', scale: 1, io: null, w: 0 };
-async function splitDialog() {
-  const opts = [['file', 'PDF vom Gerät …'], ['self', 'Dieses Dokument (andere Stelle)']];
+async function splitDialog(coupleNow = false) {
+  if (coupleNow && (!LIB || !S.lib)) { toast('Zum Koppeln muss die Mitschrift in der Bibliothek liegen (Menü › Datei).'); return; }
+  const opts = coupleNow ? [] : [['file', 'PDF vom Gerät …'], ['self', 'Dieses Dokument (andere Stelle)']];
   if (LIB) opts.push(['lib', 'Aus der Bibliothek …']);
-  if (window.WBCloud && WBCloud.anyEnabled()) opts.push(['cloud', 'Aus der Cloud …']);
-  dialog('Zweites Dokument daneben', `<p class="note" style="margin:0">Öffnet ein zweites PDF rechts neben deinem Dokument, z. B. das Skript neben dem Übungsblatt. Zum Lesen, Blättern und Text kopieren.</p>
-    <div class="radios">${opts.map(([k, l], i) => `<label class="chkrow"><input type="radio" name="s2" value="${k}" ${i === (LIB ? 2 : 0) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+  if (!coupleNow && window.WBCloud && WBCloud.anyEnabled()) opts.push(['cloud', 'Aus der Cloud …']);
+  dialog(coupleNow ? 'Folien mit der Mitschrift koppeln' : 'Zweites Dokument daneben', `<p class="note" style="margin:0">${coupleNow ? 'Die Folien stehen neben deiner Mitschrift. Die Werkbank merkt sich, auf welcher Seite du zu welcher Folie geschrieben hast. Beim Blättern folgt die andere Seite, beim Abspielen der Aufnahme blättern die Folien mit.' : 'Öffnet ein zweites PDF rechts neben deinem Dokument, z. B. das Skript neben dem Übungsblatt. Zum Lesen, Blättern und Text kopieren.'}</p>
+    <div class="radios">${opts.map(([k, l], i) => `<label class="chkrow"><input type="radio" name="s2" value="${k}" ${k === (LIB ? 'lib' : 'file') ? 'checked' : ''}> ${l}</label>`).join('')}</div>
     <label class="fld" id="s2LibW"${LIB ? '' : ' hidden'}><span>Dokument</span><select class="field" id="s2Lib"></select></label>`, 'Öffnen', b => {
     const w = $('[name=s2]:checked', b).value;
     closeDlg();
@@ -6215,7 +6228,7 @@ async function splitDialog() {
       else if (w === 'lib') {
         const id = $('#s2Lib', b).value; if (!id) return;
         busy(true, 'Dokument wird geladen …');
-        try { const it = await LIB.get(id); const by = window.WBDrive && window.WBDrive.pdfOf ? await window.WBDrive.pdfOf(it) : (await LIB.loadDoc(id)).sources[0].bytes; busy(false); splitOpen(by, it.name); }
+        try { const it = await LIB.get(id); const by = window.WBDrive && window.WBDrive.pdfOf ? await window.WBDrive.pdfOf(it) : (await LIB.loadDoc(id)).sources[0].bytes; busy(false); await splitOpen(by, it.name, 0, id); if (coupleNow) slidesToggle(true); }
         catch (e) { busy(false); toast('Laden fehlgeschlagen: ' + (e.message || e)); }
       }
     })();
@@ -6223,13 +6236,14 @@ async function splitDialog() {
   });
   const b = $('#dlgBody');
   if (LIB) {
-    const items = (await LIB.all()).filter(i => i.kind === 'doc' && !i.trashed && !i.deleted && (!S.lib || i.id !== S.lib.id)).sort((x, y) => (y.openedAt || y.updatedAt || 0) - (x.openedAt || x.updatedAt || 0));
+    const myF = S.lib ? ((await LIB.get(S.lib.id)) || {}).folder || null : null; // Folien liegen meist im selben Ordner
+    const items = (await LIB.all()).filter(i => i.kind === 'doc' && !i.trashed && !i.deleted && (!S.lib || i.id !== S.lib.id)).sort((x, y) => (coupleNow ? (y.folder === myF) - (x.folder === myF) : 0) || (y.openedAt || y.updatedAt || 0) - (x.openedAt || x.updatedAt || 0));
     $('#s2Lib', b).innerHTML = items.map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
   }
   b.onchange = () => { const w = $('[name=s2]:checked', b).value; $('#s2LibW', b).hidden = w !== 'lib'; };
 }
-async function splitOpen(bytes, name, page = 0) {
-  splitClose();
+async function splitOpen(bytes, name, page = 0, libId = null) {
+  splitClose(); S2.libId = libId; S2.link = false;
   let pdf;
   try { pdf = await PDFJS.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise; }
   catch (e) { toast('Die PDF lässt sich nicht öffnen' + (/password/i.test(e.name || e.message) ? ' (passwortgeschützt).' : '.')); return; }
@@ -6237,7 +6251,7 @@ async function splitOpen(bytes, name, page = 0) {
   S2.w = +lsGet('pdfwb.split.w') || Math.round(Math.min(640, innerWidth * 0.42));
   el.style.setProperty('--s2w', S2.w + 'px');
   el.innerHTML = `<div class="s2grip" title="Breite ändern"></div><header><b title="${esc(name)}">${esc(name.replace(/\.pdf$/i, ''))}</b><span class="note s2pg"></span><span class="grow"></span>
-    <button class="ibtn" data-s2="zout" title="Kleiner">${icon('zout')}</button><button class="ibtn" data-s2="zin" title="Größer">${icon('zin')}</button>
+    <button class="btn sm s2link" data-s2="link" aria-pressed="false" title="Mitschrift und Aufnahme folgen beim Blättern" hidden>Koppeln</button><button class="ibtn" data-s2="hear" title="Aufnahme zu dieser Folie abspielen" hidden>${icon('play')}</button><button class="ibtn" data-s2="zout" title="Kleiner">${icon('zout')}</button><button class="ibtn" data-s2="zin" title="Größer">${icon('zin')}</button>
     <button class="ibtn" data-s2="copy" title="Text dieser Seite kopieren">${icon('copy')}</button><button class="ibtn" data-s2="swap" title="Als Hauptdokument öffnen">${icon('open')}</button><button class="ibtn" data-s2="close" title="Schließen">✕</button></header><div class="s2body"></div>`;
   document.body.appendChild(el);
   Object.assign(S2, { el, pdf, name, scale: 1, bytes });
@@ -6245,12 +6259,14 @@ async function splitOpen(bytes, name, page = 0) {
   await splitLayout();
   if (page) setTimeout(() => { const pg = $$('.s2p', el)[page]; if (pg) $('.s2body', el).scrollTop = pg.offsetTop - 8; }, 60);
   const body = $('.s2body', el);
-  body.addEventListener('scroll', () => { const ps = $$('.s2p', el); let k = 0; for (let j = 0; j < ps.length; j++) if (ps[j].offsetTop - body.scrollTop < body.clientHeight / 3) k = j; $('.s2pg', el).textContent = `Seite ${k + 1} / ${pdf.numPages}`; S2.cur = k; }, { passive: true });
+  body.addEventListener('scroll', () => { const ps = $$('.s2p', el); let k = 0; for (let j = 0; j < ps.length; j++) if (ps[j].offsetTop - body.scrollTop < body.clientHeight / 3) k = j; $('.s2pg', el).textContent = `Seite ${k + 1} / ${pdf.numPages}`; if (k !== S2.cur) { S2.cur = k; slidesTurned(); } }, { passive: true });
   $('.s2pg', el).textContent = `Seite 1 / ${pdf.numPages}`; S2.cur = 0;
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-s2]'); if (!b) return;
     const k = b.dataset.s2;
-    if (k === 'close') splitClose();
+    if (k === 'close') { if (S.slides && S.slides.open && S2.link) { S.slides.open = false; markDirtyQuiet(); } splitClose(); }
+    else if (k === 'link') slidesToggle();
+    else if (k === 'hear') slidesHear();
     else if (k === 'zin' || k === 'zout') { S2.scale = clamp(S2.scale * (k === 'zin' ? 1.2 : 1 / 1.2), 0.5, 3); const keep = S2.cur || 0; await splitLayout(); const pg = $$('.s2p', el)[keep]; if (pg) body.scrollTop = pg.offsetTop - 8; }
     else if (k === 'copy') { const pg = await pdf.getPage((S2.cur || 0) + 1), tc = await pg.getTextContent(); const ok = await writeSysClip(tc.items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('').replace(/[ \t]+\n/g, '\n')); toast(ok ? `Text von Seite ${(S2.cur || 0) + 1} kopiert` : 'Kopieren nicht möglich'); }
     else if (k === 'swap') { const by = S2.bytes, nm = S2.name; splitClose(); await openFiles([new File([by], nm.endsWith('.pdf') ? nm : nm + '.pdf', { type: 'application/pdf' })], 'replace'); }
@@ -6883,9 +6899,9 @@ function examOverlay(ex) {
     }
     const got = per.reduce((s, r) => s + r.got, 0), pct = Math.round(got / total * 100);
     const topics = {};
-    ex.qs.forEach((q, i) => { const t = q.topic || ''; if (!t) return; topics[t] = topics[t] || { got: 0, max: 0 }; topics[t].got += per[i].got; topics[t].max += q.pts; });
+    ex.qs.forEach((q, i) => { const t = q.topic || chapterName(q.pid); if (!t) return; topics[t] = topics[t] || { got: 0, max: 0, pid: q.pid || null }; topics[t].got += per[i].got; topics[t].max += q.pts; });
     res = { per, got, pct, grade: noteOf(pct), topics, wrong: ex.qs.filter((q, i) => per[i].got < q.pts) };
-    S.exams = [...(S.exams || []), { at: Date.now(), pct, grade: res.grade, n: ex.qs.length }].slice(-20); markDirty();
+    S.exams = [...(S.exams || []), { at: Date.now(), pct, grade: res.grade, n: ex.qs.length, topics: Object.entries(topics).map(([t, v]) => ({ t, got: v.got, max: v.max, pid: v.pid })) }].slice(-20); markDirty();
     if (window.WBStats) WBStats.exam(pct);
     grading = false; clearInterval(tm); render(); el.scrollTop = 0;
   };
@@ -7807,13 +7823,13 @@ function startTour(force) {
   const steps = TOUR.filter(([sel]) => { const e = $(sel); return e && e.offsetParent !== null; });
   if (!steps.length) return;
   const ov = document.createElement('div'); ov.className = 'tour';
-  ov.innerHTML = '<div class="tspot"></div><div class="tbox" role="dialog" aria-live="polite"></div>';
+  ov.innerHTML = '<div class="tspot"></div><div class="tourbox" role="dialog" aria-live="polite"></div>';
   document.body.appendChild(ov);
   let i = 0;
   const show = () => {
     const [sel, title, text] = steps[i], el = $(sel), r = el.getBoundingClientRect(), pad = 6;
     Object.assign($('.tspot', ov).style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
-    const box = $('.tbox', ov);
+    const box = $('.tourbox', ov);
     box.innerHTML = `<small>${i + 1} von ${steps.length}</small><h3>${esc(title)}</h3><p>${esc(text)}</p><div class="row2" style="justify-content:flex-end;margin:0"><button class="btn" data-t="end">${i === steps.length - 1 ? 'Schließen' : 'Überspringen'}</button>${i < steps.length - 1 ? '<button class="btn primary" data-t="next">Weiter</button>' : ''}</div>`;
     const bw = Math.min(340, innerWidth - 24), below = r.bottom + 14 + 180 < innerHeight;
     Object.assign(box.style, { width: bw + 'px', left: clamp(r.left + r.width / 2 - bw / 2, 12, innerWidth - bw - 12) + 'px', top: (below ? r.bottom + 14 : Math.max(12, r.top - 14 - box.offsetHeight)) + 'px' });
@@ -7982,7 +7998,7 @@ function bindUI() {
     head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
   })();
   // ⋯-Menü als aufklappbare Gruppen (eine offen, gemerkt)
-  const openGroup = g => { $$('#menu .mg').forEach(x => { const on = x.dataset.g === g && !x.classList.contains('open'); x.classList.toggle('open', on); $('.mgh', x).setAttribute('aria-expanded', String(on)); }); lsSet('pdfwb.menu.g', $('#menu .mg.open') ? g : ''); };
+  const openGroup = g => { $$('#menu .mg').forEach(x => { const on = x.dataset.g === g && !x.classList.contains('open'); x.classList.toggle('open', on); $('.mgh', x).setAttribute('aria-expanded', String(on)); }); lsSet('pdfwb.menu.g', $('#menu .mg.open') ? g : ''); const o = $('#menu .mg.open'), m = $('#menu'); if (o && !m.hidden) { const a = o.offsetTop, b = a + o.offsetHeight; if (a < m.scrollTop) m.scrollTop = a - 6; else if (b > m.scrollTop + m.clientHeight) m.scrollTop = Math.min(a - 6, b - m.clientHeight + 6); } };
   { const g0 = lsGet('pdfwb.menu.g'); openGroup(g0 == null ? 'file' : g0); }
   $('#menu').addEventListener('click', e => { const h = e.target.closest('.mgh'); if (h) { e.stopPropagation(); openGroup(h.parentElement.dataset.g); } });
   if (!window.WBCloud) { $('#mCloudOpen').hidden = true; $('#mCloudSave').hidden = true; }
@@ -8535,6 +8551,95 @@ ACTS21.inkindex = () => {
     if (v !== 'off') { clearTimeout(INK.t); INK.t = setTimeout(inkRun, 300); }
   });
 };
+/* ======================= Version 2.4: Folien mit der Mitschrift koppeln =======================
+ * S.slides = { doc, name, open, map: [{ pid, s }], cues: [{ rec, t, s }] }
+ *   map   auf Mitschriftseite pid wurde zu Folie s geschrieben
+ *   cues  ab Zeit t der Aufnahme rec lag Folie s auf */
+const SL = { mute: 0 }; // kurz stumm, damit sich beide Seiten beim Folgen nicht gegenseitig anstoßen
+const slMuted = () => Date.now() < SL.mute;
+function slidesUI() {
+  if (!S2.el) return;
+  const b = $('[data-s2=link]', S2.el), h = $('[data-s2=hear]', S2.el);
+  b.hidden = !(S.lib && S2.libId); b.setAttribute('aria-pressed', String(!!S2.link)); b.textContent = S2.link ? 'Gekoppelt' : 'Koppeln';
+  h.hidden = !(S2.link && slidesCueFor(S2.cur || 0));
+}
+function slidesToggle(on = !S2.link) {
+  if (!S2.el || !S2.libId) return;
+  S2.link = on;
+  if (on) {
+    if (!S.slides || S.slides.doc !== S2.libId) S.slides = { doc: S2.libId, name: S2.name, map: [], cues: [] };
+    S.slides.open = true; if (REC.mr) slidesCue();
+    toast('Gekoppelt: Schreib los, die Zuordnung zu den Folien entsteht dabei von selbst.');
+  } else if (S.slides) S.slides.open = false;
+  markDirtyQuiet(); slidesUI();
+}
+/* Klick auf „Folien koppeln“ im Menü: vorhandene Kopplung öffnen, sonst Folien auswählen */
+async function slidesOpen(quiet) {
+  const s = S.slides;
+  if (S2.link) { slidesToggle(false); return; }
+  if (S2.el && S2.libId) { slidesToggle(true); return; }
+  if (s && s.doc && LIB && S.lib) {
+    try {
+      const it = await LIB.get(s.doc); if (!it || it.deleted || it.trashed) throw new Error('weg');
+      const by = window.WBDrive && window.WBDrive.pdfOf ? await window.WBDrive.pdfOf(it) : (await LIB.loadDoc(s.doc)).sources[0].bytes;
+      await splitOpen(by, it.name, slideForPage(S.cur) || 0, s.doc); if (!S2.el) return;
+      S2.link = true; s.open = true; slidesUI(); return;
+    } catch (e) { if (quiet) return; toast('Die gekoppelten Folien sind nicht mehr in der Bibliothek. Bitte neu auswählen.'); }
+  }
+  if (!quiet) splitDialog(true);
+}
+function slidesRestore() { if (S.slides && S.slides.open && innerWidth > 900) setTimeout(() => slidesOpen(true), 300); }
+function slideForPage(i) {
+  const p = S.pages[i], m = p && S.slides ? S.slides.map.filter(x => x.pid === p.id) : [];
+  return m.length ? Math.min(...m.map(x => x.s)) : null;
+}
+function s2goto(k) {
+  const pg = S2.el && $$('.s2p', S2.el)[k]; if (!pg || k === S2.cur) return;
+  SL.mute = Date.now() + 700; $('.s2body', S2.el).scrollTop = pg.offsetTop - 8;
+}
+/* Folie umgeblättert: Mitschrift folgt, Aufnahme merkt sich die Zeit */
+function slidesTurned() {
+  if (!S2.link || !S.slides) return;
+  slidesUI();
+  if (REC.mr) slidesCue();
+  if (slMuted() || S.player || REC.mr) return; // beim Mitschreiben nicht unter der Hand wegblättern
+  const at = S.slides.map.filter(x => x.s === S2.cur).map(x => S.pages.findIndex(p => p.id === x.pid)).filter(i => i >= 0);
+  if (at.length && !at.includes(S.cur)) { SL.mute = Date.now() + 900; scrollToPage(Math.min(...at)); }
+}
+/* Mitschrift umgeblättert: Folien folgen */
+function slidesFromNotes() {
+  if (!S2.link || !S.slides || slMuted() || REC.mr || S.player) return;
+  const p = S.pages[S.cur]; if (!p || S.slides.map.some(x => x.pid === p.id && x.s === S2.cur)) return;
+  const s = slideForPage(S.cur); if (s != null) s2goto(s);
+}
+function slidesCue() {
+  if (!REC.mr || !S.slides) return;
+  const t = Math.round(recNow()), l = S.slides.cues, last = l[l.length - 1], s = S2.cur || 0;
+  if (last && last.rec === REC.id && last.s === s) return;
+  if (last && last.rec === REC.id && t - last.t < 1500) last.s = s; else l.push({ rec: REC.id, t, s }); // schnelles Durchblättern zählt nur einmal
+}
+function slidesCueFor(s) { return S.slides && S.slides.cues.find(c => c.s === s && (S.recs || []).some(r => r.id === c.rec)); }
+function slidesHear() { const c = slidesCueFor(S2.cur || 0); if (c) openPlayer(c.rec, c.t); }
+function slidesAtTime(rec, t) {
+  if (!S2.link || !S.slides) return;
+  let s = null; for (const c of S.slides.cues) if (c.rec === rec && c.t <= t + 50) s = c.s;
+  if (s != null && s !== SL.last) s2goto(s);
+  SL.last = s;
+}
+/* beim Schreiben: neue Elemente ordnen die Seite der sichtbaren Folie zu */
+function slidesNote() {
+  if (!S2.link || !S.slides || !S2.el) return;
+  const s = S2.cur || 0;
+  for (const p of S.pages) { const n = p.annots.length, was = SL.n && SL.n.get(p.id); if (was != null && n > was && !S.slides.map.some(x => x.pid === p.id && x.s === s)) S.slides.map.push({ pid: p.id, s }); }
+  SL.n = new Map(S.pages.map(p => [p.id, p.annots.length]));
+}
+{
+  const md = markDirty;
+  markDirty = function () { slidesNote(); md.apply(this, arguments); };
+  const tg = slidesToggle; slidesToggle = function (...a) { tg(...a); SL.n = new Map(S.pages.map(p => [p.id, p.annots.length])); };
+  const so = splitOpen; splitOpen = async function (...a) { await so(...a); SL.last = null; SL.n = new Map(S.pages.map(p => [p.id, p.annots.length])); slidesUI(); };
+}
+ACTS21.slides = () => slidesOpen();
 /* ---------- Start ---------- */
 async function boot() {
   bindUI();
@@ -8567,7 +8672,10 @@ async function boot() {
       taskBadge();
       if (window.WBTasks) setTimeout(() => WBTasks.remind(tasksNow(), () => openSide('tasks')), 2500);
       if (qp.get('receipts') === '1') setTimeout(() => { history.replaceState(null, '', 'index.html?doc=' + encodeURIComponent(qp.get('doc'))); receiptsDialog(); }, 500);
-      if (qp.get('study') === '1') setTimeout(() => { history.replaceState(null, '', 'index.html?doc=' + encodeURIComponent(qp.get('doc'))); if (cardsDue().length) studyOverlay('learn'); else openSide('learn'); }, 500);
+      const st = qp.get('study');
+      if (st) setTimeout(() => { history.replaceState(null, '', 'index.html?doc=' + encodeURIComponent(qp.get('doc'))); if (st !== '1') studyOverlay('learn', st); else if (cardsDue().length) studyOverlay('learn'); else openSide('learn'); }, 500);
+      if (qp.get('exam') === '1') setTimeout(() => { history.replaceState(null, '', 'index.html?doc=' + encodeURIComponent(qp.get('doc'))); examDialog(); }, 500);
+      slidesRestore();
       const pg = +qp.get('page') || 0, fq = qp.get('q');
       if (pg || fq) setTimeout(async () => {
         if (pg) scrollToPage(pg - 1);

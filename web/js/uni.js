@@ -236,9 +236,27 @@
       if (!learn.length && open.length) open.forEach(u => add(dayKey(today), { mod: m, unit: u, late: true }));
       else open.forEach((u, k) => add(dayKey(learn[Math.floor(k * learn.length / open.length)]), { mod: m, unit: u }));
       revDays.forEach(t => add(dayKey(t), { mod: m, review: true }));
+      // 2.4: schwache Themen (aus Probeklausuren und Lernkarten) kommen zusätzlich dran: ab morgen jeden zweiten Lerntag eins, am Ende alle noch einmal
+      const weak = weakOf(m.id);
+      if (weak.length) {
+        learn.filter(t => t > +today || learn.length === 1).filter((_, i) => i % 2 === 0).forEach((t, i) => add(dayKey(t), { mod: m, weak: weak[i % weak.length] }));
+        revDays.forEach((t, i) => weak.filter((_, k) => k % revDays.length === i).forEach(w => add(dayKey(t), { mod: m, weak: w })));
+      }
       add(dayKey(examDay), { mod: m, exam: true });
     }
     return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, items]) => ({ day: k, at: +new Date(k + 'T00:00:00'), items }));
+  }
+  /* ---------- 2.4: schwache Themen und Restplan ----------
+   * D.weak[modId] = { at, topics: [{ t, ok (Anteil richtig 0–1), src: 'exam'|'cards', doc, page }] } – ermittelt die Bibliothek */
+  function weakOf(modId) { return (((D.weak || {})[modId] || {}).topics || []).slice(0, 6); }
+  function setWeak(modId, topics) { D.weak = D.weak || {}; const old = JSON.stringify(((D.weak[modId] || {}).topics) || []); D.weak[modId] = { at: Date.now(), topics }; if (JSON.stringify(topics) !== old) save(); else lsSet(KEY, JSON.stringify(D)); }
+  function rest(modId) {
+    const m = D.modules.find(x => x.id === modId); if (!m || !m.exam) return null;
+    const today = new Date(); today.setHours(0, 0, 0, 0); const ed = new Date(m.exam); ed.setHours(0, 0, 0, 0);
+    const days = Math.round((ed - today) / DAY), units = ((D.plans || {})[modId] || {}).units || [], open = units.map((u, i) => ({ ...u, i })).filter(u => !u.done);
+    const cfg = learnCfg(); let learnDays = 0;
+    for (let i = 0; i < days; i++) { const d = new Date(today); d.setDate(d.getDate() + i); if (cfg.days.includes(d.getDay() || 7)) learnDays++; }
+    return { mod: m, days, learnDays, open, all: units.length, perDay: open.length ? Math.ceil(open.length / Math.max(1, learnDays)) : 0 };
   }
   function todayPlan() { const k = dayKey(Date.now()); const d = schedule().find(x => x.day === k); return d ? d.items : []; }
   function progress(modId) { const u = ((D.plans || {})[modId] || {}).units || []; return { done: u.filter(x => x.done).length, all: u.length }; }
@@ -246,7 +264,7 @@
   function planIcs() {
     const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n'), st = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const ev = schedule().map(d => { const x = new Date(d.at), y = new Date(d.at + DAY), f = t => `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}`;
-      const lines = d.items.map(i => i.exam ? `Prüfung ${i.mod.name}` : i.review ? `Wiederholung ${i.mod.name}` : `${i.mod.name}: ${i.unit.t}`);
+      const lines = d.items.map(i => i.exam ? `Prüfung ${i.mod.name}` : i.weak ? `Schwaches Thema ${i.mod.name}: ${i.weak.t}` : i.review ? `Wiederholung ${i.mod.name}` : `${i.mod.name}: ${i.unit.t}`);
       return ['BEGIN:VEVENT', `UID:lernplan-${d.day}@pdf-werkbank`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${f(x)}`, `DTEND;VALUE=DATE:${f(y)}`, `SUMMARY:${esc(lines.length === 1 ? lines[0] : `Lernen: ${lines.length} Einheiten`)}`, `DESCRIPTION:${esc(lines.join('\n'))}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'].join('\r\n'); });
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDF Werkbank//Lernplan//DE', 'X-WR-CALNAME:Lernplan', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
   }
@@ -290,10 +308,10 @@
     const t = Date.now(), hm = x => new Date(x).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     const end = new Date(); end.setHours(23, 59, 59, 999);
     const lec = list(t - 90 * 6e4, +end).filter(e => !e.allDay && e.end > t)[0];
-    const tp = todayPlan().filter(i => i.unit || i.review);
+    const tp = todayPlan().filter(i => i.unit || i.review || i.weak);
     const ex = upcomingExams(60)[0], dd = ex ? Math.ceil((ex.at - t) / DAY) : 0;
     return { at: t, next: lec ? `${lec.at <= t ? 'Jetzt' : hm(lec.at)}: ${lec.title}${lec.room ? ' · ' + lec.room : ''}` : 'Keine Vorlesung mehr heute',
-      learn: tp.map(i => i.review ? `Wiederholen: ${i.mod.name}` : `${i.mod.name} – ${i.unit.t}`), learnEmpty: 'Heute nichts im Lernplan',
+      learn: tp.map(i => i.weak ? `Nochmal: ${i.weak.t}` : i.review ? `Wiederholen: ${i.mod.name}` : `${i.mod.name} – ${i.unit.t}`), learnEmpty: 'Heute nichts im Lernplan',
       exam: ex ? `Prüfung ${ex.mod ? ex.mod.name : ex.title || ''} ${dd <= 0 ? 'heute' : dd === 1 ? 'morgen' : `in ${dd} Tagen`}` : '' };
   }
   async function widgetSync() {
@@ -304,7 +322,7 @@
   if (global.document) { setTimeout(widgetSync, 3000); setInterval(widgetSync, 15 * 6e4); }
   global.WBUni = {
     widgetData, widgetSync,
-    needed,
+    needed, weakOf, setWeak, rest,
     setUnits, toggleUnit, schedule, todayPlan, progress, planIcs, learnCfg, subscribe, refreshSub, fetchText, dayKey,
     data: () => D, save, onChange: f => subs.push(f), semesterFor, addSemester, addModule, updModule, delModule,
     average, pGrade, parseIcs, importIcs, linkTitle, list, week, now, upcomingExams, moduleForTitle, norm, reminders,

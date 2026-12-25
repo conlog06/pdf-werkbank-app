@@ -172,6 +172,22 @@
     const cat = (CATS.find(([re]) => re.test(all)) || [null, 'Sonstiges'])[1];
     return { merchant, date, total, vatRate, vat, no, pay, cat };
   }
+  /* Lieferantenrechnung (Brief-Layout): Firma, Rechnungsnummer und Endbetrag genauer als beim Kassenbon. own: eigene Namen, die nicht der Händler sind */
+  function invoice(text, own = []) {
+    const r = receipt(text), T = String(text || ''), lines = T.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const mine = s => own.some(o => o && o.length > 2 && s.toLowerCase().includes(o.toLowerCase()));
+    const firm = /([\p{L}\d&.,'’ -]{2,60}?\b(?:GmbH(?: & Co\.? KGa?A?)?|AG|KG|UG(?: \(haftungsbeschränkt\))?|OHG|e\. ?K\.|SE|Ltd\.?|Limited|Inc\.?|LLC|B\.V\.|S\.à r\.l\.|Sàrl|GbR|eG))(?![\p{L}])/u;
+    for (const l of lines) { const m = firm.exec(l); if (m && !mine(m[1])) { r.merchant = m[1].replace(/^[\s,.-]+/, '').trim(); break; } }
+    if (mine(r.merchant || '')) r.merchant = '';
+    const no = /(?:rechnungs?|invoice|beleg)[- ]*(?:nr\.?|nummer|no\.?|number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9/_.-]{2,28})/i.exec(T);
+    r.no = no && /\d/.test(no[1]) ? no[1].replace(/[.,]$/, '') : /\d/.test(r.no || '') ? r.no : '';
+    const dt = /(?:rechnungsdatum|invoice date|belegdatum|datum)\s*:?\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(T); if (dt) r.date = `${dt[1].padStart(2, '0')}.${dt[2].padStart(2, '0')}.${dt[3]}`;
+    const sums = [...T.matchAll(/(?:zu zahlen(?:der betrag)?|zahlbetrag|gesamtbetrag|rechnungsbetrag|endbetrag|bruttobetrag|gesamtsumme|amount due|total due|grand total)[^\d\n]{0,30}(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+[.,]\d{2})/gi)].map(m => amt(m[1])).filter(v => v != null);
+    if (sums.length) r.total = Math.max(...sums);
+    if (r.total != null && r.vat != null && r.vat > r.total) r.vat = null;
+    r.cat = (CATS.find(([re]) => re.test(r.merchant || '')) || CATS.slice(1).find(([re]) => re.test(T)) || [null, 'Sonstiges'])[1];
+    return r;
+  }
   const CSS = `.wbscan{position:fixed;inset:0;z-index:400;background:rgb(10 14 22/.6);display:grid;place-items:center;padding:12px}
 .wbscan-box{background:var(--raise,#fff);color:var(--ink,#1b2130);border-radius:14px;overflow:hidden;box-shadow:0 24px 70px rgb(0 0 0/.35);max-width:100%;font:14px/1.4 var(--f-ui,system-ui,sans-serif)}
 .wbscan-box header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:12px 16px}.wbscan-box header span{color:var(--muted,#5f6878);font-size:12.5px}
@@ -179,5 +195,5 @@
 .wbscan-st polygon{fill:rgb(31 79 216/.12);stroke:var(--accent,#1f4fd8);stroke-width:2}.wbscan-st circle{fill:#fff;stroke:var(--accent,#1f4fd8);stroke-width:3;cursor:grab}
 .wbscan-box footer{display:flex;gap:8px;padding:12px 16px}.wbscan .b{border:1px solid var(--line,#dde1e8);background:var(--raise,#fff);color:inherit;border-radius:10px;padding:8px 14px;cursor:pointer;font:inherit}.wbscan .b.p{background:var(--accent,#1f4fd8);border-color:var(--accent,#1f4fd8);color:#fff}`;
   if (typeof document !== 'undefined') { const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
-  global.WBScan = { load, findCorners, warp, enhance, editCorners, receipt, amt, CATS };
+  global.WBScan = { load, findCorners, warp, enhance, editCorners, receipt, invoice, amt, CATS };
 })(window);

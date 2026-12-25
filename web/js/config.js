@@ -25,4 +25,4 @@ window.WB_CONFIG.ocr = { script: 'lib/ocr/tesseract.min.js', workerPath: 'lib/oc
 window.WB_CONFIG.forgeScript = 'lib/forge.min.js';
 window.WB_CONFIG.katexScript = 'lib/katex.min.js';
 window.WB_CONFIG.sqlBase = 'lib/sql/';
-window.WB_CONFIG.appVersion = "2.3.0";
+window.WB_CONFIG.appVersion = "2.4.0";

@@ -177,9 +177,9 @@
     $('#lib').classList.toggle('selecting', V.selecting);
     c.classList.toggle('selecting', V.selecting);
     for (const id of [...V.sel]) if (!items.some(i => i.id === id)) V.sel.delete(id);
-    if (!items.length && !V.q) { c.innerHTML = timeStrip() + uniStrip() + emptyState(); bindEmpty(); if (UNI) bindUniStrip(c); renderSelbar(); return; }
+    if (!items.length && !V.q) { c.innerHTML = hintStrips() + emptyState(); bindEmpty(); bindUniStrip(c); renderSelbar(); return; }
     const sortSel = `<select id="sortSel" aria-label="Sortieren">${[['updated', 'Zuletzt geändert'], ['name', 'Name'], ['created', 'Erstellt']].map(([k, l]) => `<option value="${k}"${V.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-    let html = conflictNotice() + kuStrip() + timeStrip() + uniStrip() + continueStrip();
+    let html = conflictNotice() + hintStrips() + continueStrip();
     if (V.view.kind === 'trash') html += `<div class="sec-h"><span>Elemente im Papierkorb</span><span class="grow"></span><button class="btn ghost" id="emptyTrash" style="height:30px;text-transform:none;letter-spacing:0">${ico('trash')}Papierkorb leeren</button></div>`;
     if (V.layout === 'list') {
       html += `<div class="list"><div class="lhead"><span></span><span>Name</span><span>Geändert</span><span>Ort</span><span>Größe</span><span></span></div>${fs.concat(ds).map(rowHTML).join('')}</div>`;
@@ -196,11 +196,16 @@
     const et = $('#emptyTrash'); if (et) et.onclick = emptyTrash;
     const ts = $('#tileSize'); if (ts) ts.oninput = () => setTile(+ts.value);
     $$('.ccard', c).forEach(b => { b.onclick = () => openDoc(b.dataset.cid); });
-    if (UNI) bindUniStrip(c);
+    bindUniStrip(c);
     loadThumbs();
     renderSelbar();
   }
   const countIn = id => childrenOf(id).length;
+  /* Hinweise über den Dokumenten, wichtigste zuerst; ab dem dritten eingeklappt */
+  function hintStrips() {
+    const l = [timeStrip(), nowStrip(), countStrip(), dunStrip(), inboxStrip(), kuStrip(), uniStrip()].filter(Boolean);
+    return l.length <= 2 ? l.join('') : l.slice(0, 2).join('') + `<details class="morehints"${V.moreHints ? ' open' : ''}><summary>${l.length - 2} ${l.length === 3 ? 'weiterer Hinweis' : 'weitere Hinweise'}</summary>${l.slice(2).join('')}</details>`;
+  }
   /* Volltextsuche: Treffer im Text aller PDFs, mit Seite und Ausschnitt */
   let ftTok = 0;
   async function fulltext() {
@@ -239,7 +244,7 @@
   }
   function folderTile(f) {
     const n = countIn(f.id);
-    return `<div class="tile${V.sel.has(f.id) ? ' sel' : ''}" role="button" tabindex="0" data-id="${f.id}" data-drop="${f.id}" draggable="true" aria-label="Ordner ${esc(f.name)}">
+    return `<div class="tile${V.sel.has(f.id) ? ' sel' : ''}" role="group" tabindex="0" data-id="${f.id}" data-drop="${f.id}" draggable="true" aria-label="Ordner ${esc(f.name)}">
       <div class="art folder-art" style="--fc:${f.color}"><div class="body">${ico(f.icon || 'folder')}</div></div>
       <span class="chk">${ico('check')}</span>
       <button class="more" data-more="${f.id}" aria-label="Optionen für ${esc(f.name)}">${ico('more')}</button>
@@ -253,7 +258,7 @@
     const pos = readPos(d.id);
     if (d.pages) badges.push(`<span class="badge">${pos ? `${pos.p + 1}/` : ''}${d.pages} S.</span>`);
     const where = (V.q || V.view.kind !== 'folder') && d.folder && V.byId.get(d.folder) ? ' · ' + esc(V.byId.get(d.folder).name) : '';
-    return `<div class="tile${V.sel.has(d.id) ? ' sel' : ''}" role="button" tabindex="0" data-id="${d.id}" draggable="true" aria-label="Dokument ${esc(d.name)}">
+    return `<div class="tile${V.sel.has(d.id) ? ' sel' : ''}" role="group" tabindex="0" data-id="${d.id}" draggable="true" aria-label="Dokument ${esc(d.name)}">
       <div class="art cover" data-cover="${d.id}">${th ? `<img src="${th}" alt="" onload="this.parentNode.classList.toggle('land',this.naturalWidth>this.naturalHeight)">` : `<span class="ph">${ico('file')}</span>`}<div class="badges">${badges.join('')}</div>${pos ? `<div class="prog" title="Gelesen bis Seite ${pos.p + 1}"><i style="width:${Math.round((pos.p + 1) / Math.max(pos.n, d.pages || 1) * 100)}%"></i></div>` : ''}</div>
       <span class="chk">${ico('check')}</span>
       <button class="more" data-more="${d.id}" aria-label="Optionen für ${esc(d.name)}">${ico('more')}</button>
@@ -295,7 +300,7 @@
     const isF = i.kind === 'folder', th = !isF && V.thumbs.get(i.id);
     const icon = isF ? `<span class="ri f" style="--fc:${i.color}">${ico(i.icon || 'folder')}</span>` : `<span class="ri" data-cover="${i.id}">${th ? `<img src="${th}" alt="">` : ico('file')}</span>`;
     const where = (parentOf(i) && V.byId.get(parentOf(i))) ? V.byId.get(parentOf(i)).name : 'Dokumente';
-    return `<div class="row${V.sel.has(i.id) ? ' sel' : ''}" role="button" tabindex="0" data-id="${i.id}" ${isF ? `data-drop="${i.id}"` : ''} draggable="true">
+    return `<div class="row${V.sel.has(i.id) ? ' sel' : ''}" role="group" tabindex="0" data-id="${i.id}" ${isF ? `data-drop="${i.id}"` : ''} draggable="true">
       ${icon}<span><div class="rn">${i.fav ? `<span class="star">★</span> ` : ''}${esc(i.name)}${i.missing ? ' ☁' : ''}</div><div class="rs">${isF ? (countIn(i.id) + ' Elemente') : (i.pages ? i.pages + ' Seiten' : 'PDF')}</div></span>
       <span class="rs rc">${fmtDate(i.updatedAt)}</span><span class="rs rc">${esc(where)}</span><span class="rs rc">${isF ? '' : fmtSize(i.size || 0)}</span>
       <button class="ibtn more" data-more="${i.id}" aria-label="Optionen">${ico('more')}</button></div>`;
@@ -1069,6 +1074,40 @@
     });
   }
 
+  /* Texterkennung im Hintergrund (2.3): Warteschlange mit Fortschritt unten rechts, abbrechbar */
+  const OCRQ = { list: [], running: false, stop: false, words: 0, done: 0, el: null };
+  function ocrChip(txt, pct) {
+    if (!OCRQ.el) { OCRQ.el = document.createElement('div'); OCRQ.el.className = 'ocrchip'; OCRQ.el.setAttribute('role', 'status'); document.body.appendChild(OCRQ.el); OCRQ.el.addEventListener('click', e => { if (e.target.closest('[data-stop]')) { OCRQ.stop = true; OCRQ.list.length = 0; } }); }
+    OCRQ.el.innerHTML = `${ico('search')}<span>${esc(txt)}</span>${pct != null ? `<i><b style="width:${Math.round(pct)}%"></b></i>` : ''}<button class="ibtn sm" data-stop title="Abbrechen" aria-label="Texterkennung abbrechen">✕</button>`;
+  }
+  function ocrQueue(docs, langs = lsGet('pdfwb.ocr.langs') || 'deu+eng') {
+    const TL = window.WBTools; if (!TL || !TL.ocr) return;
+    for (const d of docs) if (!OCRQ.list.some(x => x.it.id === d.id)) OCRQ.list.push({ it: d, langs });
+    if (!OCRQ.running) ocrRun();
+  }
+  async function ocrRun() {
+    const TL = window.WBTools; OCRQ.running = true; OCRQ.stop = false;
+    while (OCRQ.list.length && !OCRQ.stop) {
+      const { it, langs } = OCRQ.list.shift(), left = OCRQ.list.length;
+      ocrChip(`Texterkennung: ${it.name}${left ? ` (+${left})` : ''}`, 0);
+      try {
+        const d = await ST.loadDoc(it.id); let stateJson = d.state ? JSON.stringify(d.state) : null, any = false; const sources = [];
+        for (const src of d.sources) {
+          if (OCRQ.stop) break;
+          const x = await TL.ocr(src.bytes, { langs, mode: 'auto', onProgress: (a, n, m) => ocrChip(`Texterkennung: ${it.name} – ${m || ''}`, n ? a / n * 100 : null) });
+          if (x.bytes) { const sid = 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); if (stateJson) stateJson = stateJson.split('"' + src.id + '"').join('"' + sid + '"'); sources.push({ id: sid, name: src.name, bytes: x.bytes }); any = true; OCRQ.words += x.words || 0; }
+          else sources.push(src);
+        }
+        if (any && !OCRQ.stop) { const state = stateJson ? JSON.parse(stateJson) : { v: 1, srcIds: sources.map(x => x.id) }; await ST.saveDoc(it.id, { state: stateJson ? state : null, sources, pages: it.pages }); OCRQ.done++; }
+      } catch (e) { console.warn('OCR', it.name, e); }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    OCRQ.running = false;
+    if (OCRQ.el) { OCRQ.el.remove(); OCRQ.el = null; }
+    if (OCRQ.done) { toast(OCRQ.stop ? 'Texterkennung abgebrochen' : `Durchsuchbar: ${OCRQ.done} ${OCRQ.done === 1 ? 'Dokument' : 'Dokumente'}, ${OCRQ.words} Wörter erkannt`); await refresh(); }
+    else if (OCRQ.stop) toast('Texterkennung abgebrochen');
+    OCRQ.done = 0; OCRQ.words = 0;
+  }
   /* ---------- Lernen und Aufgaben über alle Dokumente (ab 1.8) ---------- */
   async function studyScan() {
     const docs = V.items.filter(i => i.kind === 'doc' && alive(i) && !i.missing), now = Date.now(), out = { cards: [], tasks: [] };
@@ -1150,9 +1189,424 @@
     window.WBSearch.indexAll();
     window.WBLibChat.open({ q, items: async () => V.items.filter(i => i.kind === 'doc' && alive(i) && !i.missing), open: (id, n) => openAt(id, n) });
   }
+  /* ---------- Studium: Semester, Module, Stundenplan, Erinnerungen (2.1) ---------- */
+  const UNI = window.WBUni || null;
+  const fmtDT = t => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fmtT = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const daysTo = t => Math.ceil((t - Date.now()) / 864e5);
+  const toLocalInput = t => { if (!t) return ''; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  /* Ordner für ein Modul (unter dem Semesterordner), bei Bedarf anlegen */
+  async function uniFolder(mod) {
+    if (mod.folder && alive(V.byId.get(mod.folder))) return mod.folder;
+    const D = UNI.data(), sem = D.semesters.find(s => s.id === mod.sem);
+    let parent = null;
+    if (sem) {
+      if (!sem.folder || !alive(V.byId.get(sem.folder))) { const f = await ST.createFolder({ name: sem.name, icon: 'school', color: '#3b6cf6' }); sem.folder = f.id; }
+      parent = sem.folder;
+    }
+    const f = await ST.createFolder({ name: mod.name, parent, icon: 'book', color: mod.color || '#3b6cf6' });
+    mod.folder = f.id; UNI.save(); await refresh();
+    return f.id;
+  }
+  /* Mitschrift zur laufenden (oder gewählten) Vorlesung: Notizbuch im Modulordner, Name mit Datum */
+  async function lectureNotebook(mod, ev) {
+    const name = `${ev ? ev.title : mod.name} – ${new Date().toLocaleDateString('de-DE')}`;
+    busy('Notizbuch wird angelegt …');
+    try {
+      const folder = mod ? await uniFolder(mod) : targetFolder();
+      const bytes = await makeNotebook({ name, paper: 'lined', format: 'A4', land: false, pages: 6, cover: false, color: mod ? mod.color : '#3b6cf6' });
+      const doc = await importBytes(bytes, name, folder);
+      busy(false); await openDoc(doc.id);
+    } catch (e) { busy(false); console.error(e); toast('Das Notizbuch konnte nicht erstellt werden.'); }
+  }
+  /* Leiste über den Dokumenten: laufende Vorlesung, im Modulordner Modulinfos */
+  function uniStrip() {
+    if (!UNI || V.q || V.selecting || V.view.kind !== 'folder') return '';
+    const D = UNI.data();
+    const inMod = V.view.id && D.modules.find(m => m.folder === V.view.id);
+    if (inMod) {
+      const ex = inMod.exam ? daysTo(inMod.exam) : null;
+      return `<div class="unistrip" style="--mc:${inMod.color || 'var(--accent)'}">${ico('book')}<span><b>${esc(inMod.name)}</b> · ${inMod.ects || 0} ECTS${inMod.grade ? ' · Note ' + esc(String(inMod.grade)) : ''}${inMod.exam ? ` · Prüfung ${ex > 0 ? `in ${ex} ${ex === 1 ? 'Tag' : 'Tagen'}` : ex === 0 ? 'heute' : 'war'} (${fmtDT(inMod.exam)}${inMod.room ? ', ' + esc(inMod.room) : ''})` : ''}</span>${inMod.group && inMod.group.length ? `<button class="btn sm" data-uni="group" data-mod="${inMod.id}">Lerngruppe (${inMod.group.length})</button>` : ''}<button class="btn sm" data-uni="note" data-mod="${inMod.id}">Neue Mitschrift</button>${inMod.exam && ex >= 0 ? `<button class="btn sm" data-uni="count" data-mod="${inMod.id}">Klausurphase</button>` : ''}<button class="btn sm ghost" data-uni="open">Studium</button></div>`;
+    }
+    if (V.view.id) return '';
+    { const tp = UNI.todayPlan().filter(i => i.unit || i.weak || i.exam); if (!tp.length || examSoon()) return ''; return `<div class="unistrip" style="--mc:var(--accent)">${ico('school')}<span><b>Heute lernen:</b> ${tp.slice(0, 4).map(i => esc(i.exam ? 'Prüfung ' + i.mod.name : i.weak ? 'Nochmal ' + i.weak.t : i.mod.name + ' – ' + i.unit.t)).join(' · ')}${tp.length > 4 ? ` · +${tp.length - 4}` : ''}</span><button class="btn sm ghost" data-uni="learn">Lernplan</button></div>`; }
+  }
+  function nowStrip() {
+    if (!UNI || V.q || V.selecting || V.view.kind !== 'folder' || V.view.id) return '';
+    const n = UNI.now(); if (!n) return '';
+    return `<div class="unistrip now" style="--mc:${n.mod ? n.mod.color : 'var(--accent)'}">${ico('school')}<span><b>Jetzt: ${esc(n.ev.title)}</b> · ${fmtT(n.ev.at)}–${fmtT(n.ev.end)}${n.ev.room ? ' · ' + esc(n.ev.room) : ''}</span><button class="btn sm primary" data-uni="note" data-mod="${n.mod ? n.mod.id : ''}" data-ev="1">Mitschrift starten</button>${n.mod && n.mod.folder ? `<button class="btn sm ghost" data-uni="folder" data-f="${n.mod.folder}">Ordner</button>` : ''}</div>`;
+  }
+  function countStrip() {
+    if (V.q || V.selecting || V.view.kind !== 'folder' || V.view.id) return '';
+    const m = examSoon(); if (!m) return '';
+    const R = UNI.rest(m.id), wk = UNI.weakOf(m.id), bits = [R.open.length ? `${R.open.length} ${R.open.length === 1 ? 'Einheit' : 'Einheiten'} offen, ${R.perDay} pro Lerntag` : R.all ? 'Stoff durch ✓' : '', wk.length ? `schwach: ${wk.slice(0, 2).map(w => esc(w.t)).join(', ')}` : ''].filter(Boolean);
+    return `<div class="unistrip" style="--mc:${R.days <= 3 ? 'var(--danger)' : m.color || 'var(--accent)'}">${ico('school')}<span><b>Prüfung ${esc(m.name)} ${dLeft(R.days)}</b>${bits.length ? ' · ' + bits.join(' · ') : ''}</span><button class="btn sm primary" data-uni="count" data-mod="${m.id}">Klausurphase</button></div>`;
+  }
+  function bindUniStrip(c) {
+    const mh = $('.morehints', c); if (mh) mh.ontoggle = () => { V.moreHints = mh.open; };
+    $$('[data-uni]', c).forEach(b => b.onclick = () => {
+      const k = b.dataset.uni, D = UNI ? UNI.data() : { modules: [] }, mod = D.modules.find(m => m.id === b.dataset.mod) || null;
+      if (k === 'note') lectureNotebook(mod, b.dataset.ev ? (UNI.now() || {}).ev : null);
+      else if (k === 'folder') go({ kind: 'folder', id: b.dataset.f });
+      else if (k === 'count') countdownDialog(mod);
+      else if (k === 'dun') dunningDialog();
+      else if (k === 'inbox') ledgerDialog('bel');
+      else if (k === 'time') ledgerDialog('time');
+      else if (k === 'learn') uniDialog('learn');
+      else if (k === 'tax') ledgerDialog('tax');
+      else if (k === 'group' && mod) groupDialog(mod.name, mod.group || []);
+      else uniDialog();
+    });
+  }
+  /* Lerngruppe (2.2): Modulordner mit allen Skripten, Markierungen und Karten als eine Datei (.lernmodul) */
+  async function shareModule(m) {
+    if (!window.WBFile || !m.folder) return;
+    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
+    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
+    busy(`${docs.length} Dokumente werden gepackt …`);
+    try {
+      const files = [{ name: 'modul.json', bytes: new TextEncoder().encode(JSON.stringify({ format: 'pdfwb-lernmodul', v: 1, module: { name: m.name, ects: m.ects, exam: m.exam, room: m.room, color: m.color }, units: ((UNI.data().plans || {})[m.id] || {}).units || [], docs: docs.map(d => d.name), at: new Date().toISOString() })) }];
+      for (const d of docs) { const blob = await ST.exportWerkbank(d.id); files.push({ name: 'docs/' + d.name.replace(/[\\/:*?"<>|]/g, '-') + '.werkbank', bytes: new Uint8Array(await blob.arrayBuffer()) }); }
+      const zip = WBFile.zip(files), fname = m.name.replace(/[\\/:*?"<>|]/g, '-') + '.lernmodul', file = new File([zip], fname, { type: 'application/zip' });
+      busy(false);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: m.name, text: `Lernmodul ${m.name} für die PDF Werkbank` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      dl20(zip, fname, 'application/zip');
+      toast(`${fname} gespeichert – in die Lerngruppe schicken; dort einfach in die Bibliothek ziehen`);
+    } catch (e) { busy(false); console.error(e); toast('Packen fehlgeschlagen: ' + e.message); }
+  }
+  /* Lerngruppe live (2.3): ein Link für alle Dokumente des Moduls; jedes Dokument wird gemeinsam bearbeitet (Freigabe-Links) */
+  const b64u = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
+  async function liveGroup(m) {
+    if (!window.WBSync || !WBSync.ready()) { toast('Für die Live-Lerngruppe bitte unten links unter „Sync“ anmelden.'); return; }
+    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
+    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
+    busy(`${docs.length} Dokumente werden freigegeben …`);
+    try {
+      const list = [];
+      for (const d of docs) list.push([await WBShare.ensureShare(d, 'edit'), d.name]);
+      busy(false);
+      UNI.updModule(m.id, { group: list });
+      const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, ''), link = `${base}library.html?gruppe=${b64u({ n: m.name, e: m.exam || null, d: list })}`;
+      await dialog(`<h2>Lerngruppe live: ${esc(m.name)}</h2><p class="lead">Wer den Link öffnet, sieht alle ${list.length} Skripte und bearbeitet sie gemeinsam mit dir – Markierungen und Notizen erscheinen bei allen live. Neue Dokumente im Ordner: einfach erneut „Live“ tippen und den Link neu schicken.</p>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div>${WBShare.qrSVG ? WBShare.qrSVG(link, 150) : ''}</div><input class="field" readonly value="${esc(link)}" style="flex:1;min-width:200px"></div>
+        <div class="acts"><button class="btn" data-x="copy">Link kopieren</button>${navigator.share ? '<button class="btn" data-x="share">Teilen …</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
+        wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return;
+          if (x.dataset.x === 'copy') { try { await navigator.clipboard.writeText(link); x.textContent = 'Kopiert ✓'; } catch (er) { toast('Kopieren nicht möglich'); } }
+          else if (x.dataset.x === 'share') { try { await navigator.share({ title: `Lerngruppe ${m.name}`, url: link }); } catch (er) { /* abgebrochen */ } }
+          else cl(); }),
+      });
+    } catch (e) { busy(false); toast(e.message || String(e)); }
+  }
+  async function joinGroup(t) {
+    let g; try { g = unb64u(t); } catch (e) { toast('Der Lerngruppen-Link ist unvollständig.'); return; }
+    let mod = UNI && UNI.moduleForTitle(g.n);
+    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: g.n, exam: g.e || null }); }
+    if (mod) UNI.updModule(mod.id, { group: g.d });
+    history.replaceState(null, '', location.pathname);
+    groupDialog(g.n, g.d);
+  }
+  function groupDialog(name, list) {
+    const href = tok => (window.WBShare && WBShare.linkOf ? WBShare.linkOf(tok) : 'index.html?share=' + tok);
+    dialog(`<h2>Lerngruppe: ${esc(name)}</h2><p class="lead">${list.length} gemeinsame Dokumente. Änderungen sehen alle live.</p>
+      <div class="glist">${list.map(([tok, n]) => `<a class="gitem" href="${esc(href(tok))}">${ico('book')}<span>${esc(n)}</span><b>Öffnen</b></a>`).join('')}</div>
+      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, { wide: true, onOpen: (dd, cl) => dd.querySelector('[data-x]').onclick = () => cl() });
+  }
+  async function importModule(f) {
+    const ent = [...(await WBFile.unzip(new Uint8Array(await f.arrayBuffer()))).entries()].map(([name, bytes]) => ({ name, bytes })), get = n => ent.find(e => e.name === n);
+    const meta = JSON.parse(new TextDecoder().decode(get('modul.json').bytes));
+    if (meta.format !== 'pdfwb-lernmodul') throw new Error('Kein Lernmodul der PDF Werkbank.');
+    let mod = UNI && UNI.moduleForTitle(meta.module.name);
+    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: meta.module.name, ects: meta.module.ects, exam: meta.module.exam, room: meta.module.room, color: meta.module.color }); }
+    const folder = mod ? await uniFolder(mod) : (await ST.createFolder({ name: meta.module.name, icon: 'book' })).id;
+    if (mod && meta.units && meta.units.length && !UNI.progress(mod.id).all) UNI.setUnits(mod.id, meta.units.map(u => u.t));
+    const docs = ent.filter(e => /^docs\/.+\.werkbank$/.test(e.name)).map(e => new File([e.bytes], e.name.slice(5), { type: 'application/octet-stream' }));
+    await importFiles(docs, folder);
+    toast(`Lernmodul „${meta.module.name}“: ${docs.length} Dokumente übernommen`);
+    go({ kind: 'folder', id: folder });
+  }
+  async function uniDialog(tab = 'mods') {
+    if (!UNI) return;
+    let wk = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
+    let titles = null;
+    await dialog(`<h2>Studium</h2>
+      <div class="stabs2" role="tablist">${[['mods', 'Module und Noten'], ['learn', 'Lernplan'], ['plan', 'Stundenplan'], ['rem', 'Erinnerungen']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
+      <div data-p="mods"></div><div data-p="learn" hidden></div><div data-p="plan" hidden></div><div data-p="rem" hidden></div>
+      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, {
+      wide: true,
+      onOpen: (d, close) => {
+        d.classList.add('xwide');
+        const P = k => d.querySelector(`[data-p="${k}"]`);
+        const show = t => { tab = t; $$('[data-t]', d).forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); $$('[data-p]', d).forEach(p => { p.hidden = p.dataset.p !== t; }); render(); };
+        const modOpts = (sel, D) => `<option value="">– keinem Modul –</option>${D.modules.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}${D.semesters.length > 1 ? ' (' + esc((D.semesters.find(s => s.id === m.sem) || {}).name || '') + ')' : ''}</option>`).join('')}<option value="+">+ neues Modul …</option>`;
+        function render() {
+          // Fokus behalten, wenn eine Eingabe die Tabelle neu zeichnet
+          const ae = document.activeElement, keep = ae && ae.dataset && ae.dataset.k && ae.closest('[data-m]') ? [ae.closest('[data-m]').dataset.m, ae.dataset.k] : null;
+          render1();
+          const go = d.querySelector('#uGoalOut'), gi = d.querySelector('#uGoal');
+          if (go && gi) { const r = UNI.needed(gi.value); go.innerHTML = !r ? 'z. B. 2,0 eintragen' : !r.open ? (r.possible ? '✓ alle Module benotet, Ziel erreicht' : 'alle Module benotet, Ziel nicht erreicht') : !r.possible ? `<b style="color:var(--danger)">nicht mehr erreichbar</b> – selbst mit 1,0 in den offenen ${r.open} ECTS nicht` : r.easy ? `✓ schon sicher, solange du die offenen ${r.open} ECTS bestehst` : `In den offenen ${r.open} ECTS brauchst du im Schnitt <b>${r.need.toFixed(1).replace('.', ',')}</b> oder besser`; }
+          if (keep) { const el = d.querySelector(`[data-m="${keep[0]}"] [data-k="${keep[1]}"]`); if (el) el.focus(); }
+        }
+        function render1() {
+          const D = UNI.data();
+          if (tab === 'mods') {
+            if (!D.semesters.length) { P('mods').innerHTML = `<p class="lead" style="margin-top:0">Lege dein Semester an und trage die Module ein: mit ECTS, Note und Prüfungstermin. Jedes Modul bekommt auf Wunsch einen eigenen Ordner in der Bibliothek.</p><button class="btn primary" data-u="sem">${esc(UNI.semesterFor().name)} anlegen</button> <button class="btn" data-u="sem-other">Anderes Semester …</button>`; return; }
+            const sem = UNI.current() || D.semesters[D.semesters.length - 1], mods = D.modules.filter(m => m.sem === sem.id);
+            const all = UNI.average(D.modules), cur = UNI.average(mods), ex = UNI.upcomingExams(200)[0];
+            P('mods').innerHTML = `<div class="frow" style="align-items:end"><label class="fld"><span>Semester</span><select class="field" data-u="semsel">${D.semesters.map(s => `<option value="${s.id}" ${s.id === sem.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><div class="fld"><button class="btn" data-u="sem-other">+ Semester</button></div></div>
+              <div class="ldtiles"><div><b>${cur.grade != null ? cur.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Schnitt dieses Semester · ${cur.ects} ECTS</small></div><div><b>${all.grade != null ? all.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Gesamtschnitt · ${all.ects} ECTS bestanden</small></div><div${ex && daysTo(ex.at) <= 14 ? ' class="warn"' : ''}><b>${ex ? (daysTo(ex.at) <= 0 ? 'heute' : daysTo(ex.at) + ' Tage') : '–'}</b><small>${ex ? 'bis ' + esc(ex.mod ? ex.mod.name : ex.title || 'Prüfung') : 'keine Prüfung eingetragen'}</small></div></div>
+              <div class="unibar goal"><label class="note" for="uGoal">Ziel-Gesamtschnitt</label><input class="field num" id="uGoal" inputmode="decimal" placeholder="2,0" value="${esc(lsGet('pdfwb.uni.goal') || '')}" style="width:70px"><span id="uGoalOut" class="note"></span></div>
+              <div class="ldtab unitab"><table><thead><tr><th>Modul</th><th class="r">ECTS</th><th>Note</th><th>Prüfung</th><th>Raum</th><th></th></tr></thead><tbody>${mods.map(m => `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span><input class="field in" data-k="name" value="${esc(m.name)}" aria-label="Modulname"></td><td class="r"><input class="field in num" data-k="ects" inputmode="decimal" value="${esc(String(m.ects ?? ''))}" aria-label="ECTS"></td><td><input class="field in num" data-k="grade" inputmode="decimal" placeholder="–" value="${esc(String(m.grade ?? ''))}" aria-label="Note"></td><td><input class="field in" type="datetime-local" data-k="exam" value="${toLocalInput(m.exam)}" aria-label="Prüfungstermin"></td><td><input class="field in" data-k="room" value="${esc(m.room || '')}" placeholder="Raum" aria-label="Raum"></td>
+                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button><button class="ibtn sm" data-u="more" aria-label="Weitere Aktionen für ${esc(m.name)}" title="Mehr">${ico('more')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
+              <div class="unibar" style="margin-top:10px"><button class="btn" data-u="add">+ Modul</button><button class="btn ghost" data-u="csv">Notenübersicht (CSV)</button></div>
+              <p class="note">Schnitt nach ECTS gewichtet, nur bestandene Noten (1,0–4,0), auf eine Nachkommastelle abgeschnitten wie in den meisten Prüfungsordnungen.</p>`;
+          } else if (tab === 'learn') {
+            const cfg = UNI.learnCfg(), withExam = D.modules.filter(m => m.exam && m.exam > Date.now() - 864e5), sch = UNI.schedule().slice(0, 21);
+            const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+            P('learn').innerHTML = withExam.length ? `<p class="lead" style="margin-top:0">Trag pro Modul die Kapitel oder Themen ein. Die Werkbank verteilt sie auf deine Lerntage bis zur Prüfung, die letzten Tage bleiben zum Wiederholen.</p>
+              <div class="ldtab"><table><thead><tr><th>Modul</th><th>Prüfung</th><th class="r">Stoff</th><th></th></tr></thead><tbody>${withExam.map(m => { const pr = UNI.progress(m.id); return `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span> <b>${esc(m.name)}</b></td><td>${fmtDT(m.exam)} <small class="note">(${daysTo(m.exam)} T.)</small></td><td class="r">${pr.all ? `${pr.done}/${pr.all} <progress max="${pr.all}" value="${pr.done}" style="width:70px;vertical-align:middle"></progress>` : '–'}</td><td class="ldact"><button class="btn sm" data-u="units">${pr.all ? 'Stoff bearbeiten' : 'Stoff eintragen'}</button><button class="btn sm ghost" data-u="count">Klausurphase</button></td></tr>`; }).join('')}</tbody></table></div>
+              <div class="unibar" style="margin:10px 0"><span class="note">Lerntage:</span>${WD.map((w, i) => `<label class="chkrow" style="min-height:0"><input type="checkbox" data-wd="${i + 1}" ${cfg.days.includes(i + 1) ? 'checked' : ''}>${w}</label>`).join('')}<label class="note" style="display:flex;gap:6px;align-items:center">Wiederholung <input class="field" type="number" min="0" max="7" data-lc="review" value="${cfg.review}" style="width:58px"> Tage vorher</label></div>
+              ${sch.length ? `<div class="lplan">${sch.map(d => `<div class="lday${d.day === UNI.dayKey(Date.now()) ? ' today' : ''}"><div class="udh">${new Date(d.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${d.items.map(i => i.exam ? `<div class="lit exam" style="--mc:${i.mod.color}">Prüfung ${esc(i.mod.name)}</div>` : i.weak ? `<div class="lit weak" style="--mc:${i.mod.color}"><span><small>${esc(i.mod.name)} · schwach</small>${esc(i.weak.t)}</span></div>` : i.review ? `<div class="lit rev" style="--mc:${i.mod.color}">Wiederholen: ${esc(i.mod.name)}</div>` : `<label class="lit" style="--mc:${i.mod.color}"><input type="checkbox" data-done="${i.mod.id}:${i.unit.i}"> <span><small>${esc(i.mod.name)}</small>${esc(i.unit.t)}</span></label>`).join('')}</div>`).join('')}</div>
+                <div class="unibar" style="margin-top:10px"><button class="btn ghost" data-u="planics">Lernplan in den Kalender (.ics)</button></div>` : ''}`
+              : '<p class="note">Für einen Lernplan brauchen die Module einen Prüfungstermin (unter „Module und Noten“ oder aus dem Stundenplan).</p>';
+          } else if (tab === 'plan') {
+            const evs = UNI.week(wk), days = [0, 1, 2, 3, 4, 5, 6].filter(i => i < 5 || evs.some(e => (new Date(e.at).getDay() + 6) % 7 === i));
+            const icsN = D.events.filter(e => e.src === 'ics').length;
+            P('plan').innerHTML = `<div class="unibar" style="margin-bottom:10px"><label class="btn primary" style="cursor:pointer">${ico('upload')}Stundenplan (.ics) einlesen<input type="file" accept=".ics,text/calendar" data-u="ics" hidden></label><button class="btn" data-u="sub">${D.icsUrl ? 'Abo ändern' : 'Kalender-Link abonnieren'}</button>${icsN ? `<button class="btn ghost" data-u="clear">Stundenplan entfernen</button>` : ''}<span class="grow" style="flex:1"></span><button class="btn sm" data-u="prev" aria-label="Vorige Woche">‹</button><b>${wk.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} – ${new Date(+wk + 6 * 864e5).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</b><button class="btn sm" data-u="next" aria-label="Nächste Woche">›</button><button class="btn sm ghost" data-u="today">Heute</button></div>
+              ${titles && titles.length ? `<div class="unimap"><b>Veranstaltungen zuordnen</b><p class="note" style="margin:2px 0 8px">Damit Mitschriften und Aufnahmen im richtigen Modulordner landen.</p>${titles.map((t, i) => `<label class="fld"><span>${esc(t.title)} <small class="note">(${t.n}×)</small></span><select class="field" data-map="${i}">${modOpts(t.mod, D)}</select></label>`).join('')}<button class="btn sm" data-u="mapok">Fertig</button></div>` : ''}
+              ${D.events.length ? `<div class="uniweek" style="--n:${days.length}">${days.map(i => { const day = new Date(+wk + i * 864e5), list = evs.filter(e => (new Date(e.at).getDay() + 6) % 7 === i), today = day.toDateString() === new Date().toDateString(); return `<div class="uday${today ? ' today' : ''}"><div class="udh">${day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${list.map(e => `<button type="button" class="uev${e.exam ? ' exam' : ''}" style="--mc:${e.module ? e.module.color : 'var(--muted)'}" data-ev="${e.id}" data-at="${e.at}" title="${esc(e.title)}"><b>${e.allDay ? 'ganztägig' : fmtT(e.at) + '–' + fmtT(e.end)}</b><span>${esc(e.title)}</span>${e.room ? `<small>${esc(e.room)}</small>` : ''}</button>`).join('') || '<div class="note uempty">frei</div>'}</div>`; }).join('')}</div>`
+                : `<p class="note">So bekommst du die Datei: In HISinOne, Stud.IP, LSF, Moodle, ILIAS oder Outlook gibt es beim Stundenplan „Exportieren“ bzw. „iCal“. Die Datei hier einlesen – die Werkbank erkennt Vorlesungen, Übungen und Klausurtermine.</p>`}
+              <p class="note">Ein Klick auf einen Termin legt eine Mitschrift im Ordner des Moduls an.</p>`;
+          } else {
+            const r = D.rem || {}, N = UNI.reminders;
+            P('rem').innerHTML = `<p class="lead" style="margin-top:0">${N.native() ? 'Die App erinnert dich auch, wenn sie geschlossen ist.' : 'Im Browser und in der Desktop-App kommen Erinnerungen, solange die Werkbank geöffnet ist (auch im Hintergrund). Zuverlässig auch bei geschlossener App: in der Android-App.'}</p>
+              <label class="chkrow"><input type="checkbox" data-r="daily" ${r.daily ? 'checked' : ''}> Tägliche Lern-Erinnerung um <input class="field" type="time" data-r="time" value="${esc(r.time || '18:00')}" style="width:110px;margin-left:6px"></label>
+              <label class="chkrow"><input type="checkbox" data-r="exams" ${r.exams ? 'checked' : ''}> Prüfungen: eine Woche und einen Tag vorher</label>
+              <label class="chkrow"><input type="checkbox" data-r="lectures" ${r.lectures ? 'checked' : ''}> 10 Minuten vor jeder Vorlesung (aus dem Stundenplan)</label>
+              <div class="unibar" style="margin-top:12px"><button class="btn" data-u="perm">Benachrichtigungen erlauben</button><button class="btn ghost" data-u="test">Test</button><span class="note" id="remInfo"></span></div>
+              ${N.plan().length ? `<h3 class="lh">Als Nächstes</h3><ul class="note" style="margin:4px 0 0;padding-left:18px">${N.plan().slice(0, 5).map(n => `<li>${fmtDT(n.at)} – ${esc(n.title)}</li>`).join('')}</ul>` : ''}`;
+            N.permission(false).then(ok => { const i = d.querySelector('#remInfo'); if (i) i.textContent = ok ? 'Benachrichtigungen sind erlaubt ✓' : N.supported() ? 'Noch nicht erlaubt' : 'Dieses Gerät unterstützt keine Benachrichtigungen'; });
+          }
+        }
+        const modRow = el => UNI.data().modules.find(m => m.id === el.closest('[data-m]').dataset.m);
+        d.addEventListener('change', async e => {
+          const t = e.target, D = UNI.data();
+          if (t.dataset.u === 'semsel') { D.cur = t.value; UNI.save(); render(); return; }
+          if (t.id === 'uGoal') { lsSet('pdfwb.uni.goal', t.value.trim()); render(); return; }
+          if (t.dataset.wd) { const c = UNI.learnCfg(), w = +t.dataset.wd; c.days = t.checked ? [...new Set([...c.days, w])] : c.days.filter(x => x !== w); D.learn = c; UNI.save(); render(); return; }
+          if (t.dataset.lc) { const c = UNI.learnCfg(); c[t.dataset.lc] = Math.max(0, +t.value || 0); D.learn = c; UNI.save(); render(); return; }
+          if (t.dataset.done) { const [mid, i] = t.dataset.done.split(':'); UNI.toggleUnit(mid, +i); if (t.checked) toast('Erledigt ✓'); setTimeout(render, 250); return; }
+          if (t.dataset.k) {
+            const m = modRow(t), k = t.dataset.k; let v = t.value.trim();
+            if (k === 'ects') v = +v.replace(',', '.') || 0;
+            if (k === 'grade') { if (v && UNI.pGrade(v) == null) { toast('Note zwischen 1,0 und 5,0'); t.value = m.grade || ''; return; } v = v || null; }
+            if (k === 'exam') v = v ? +new Date(v) : null;
+            if (k === 'name' && !v) { t.value = m.name; return; }
+            UNI.updModule(m.id, { [k]: v });
+            if (k === 'name' && m.folder && alive(V.byId.get(m.folder))) { await ST.update(m.folder, { name: v }); await refresh(); }
+            if (k !== 'name' && k !== 'room') setTimeout(render, 0); // nach dem Fokuswechsel (Tab)
+            return;
+          }
+          if (t.dataset.r) { const r = D.rem || (D.rem = {}); r[t.dataset.r] = t.type === 'checkbox' ? t.checked : t.value; if (t.checked) await UNI.reminders.permission(true); UNI.save(); render(); return; }
+          if (t.dataset.map != null) {
+            const ti = titles[+t.dataset.map];
+            if (t.value === '+') { const name = await promptDlg('Neues Modul', 'Name', ti.title.replace(/^(VL|Vorlesung|Übung|Tutorium)\s+/i, ''), 'Anlegen'); if (!name) { t.value = ti.mod || ''; return; } if (!D.cur) UNI.addSemester({}); const m = UNI.addModule({ name, color: COLORS[UNI.data().modules.length % COLORS.length] }); ti.mod = m.id; }
+            else ti.mod = t.value || null;
+            UNI.linkTitle(ti.key, ti.mod); render(); return;
+          }
+          if (t.dataset.u === 'ics' && t.files[0]) {
+            try {
+              const r = UNI.importIcs(await t.files[0].text());
+              titles = r.titles;
+              toast(`${r.events} Termine eingelesen${r.exams ? `, ${r.exams} Prüfung${r.exams === 1 ? '' : 'en'}` : ''}`);
+              const first = UNI.list(Date.now() - 864e5, Date.now() + 180 * 864e5).find(x => !x.allDay);
+              if (first && !UNI.week(wk).length) { wk = new Date(first.at); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7)); }
+            } catch (er) { toast('Stundenplan nicht lesbar: ' + er.message); }
+            render();
+          }
+        });
+        d.addEventListener('click', async e => {
+          const t = e.target.closest('[data-t]'); if (t) { show(t.dataset.t); return; }
+          const ev = e.target.closest('[data-ev][data-at]');
+          if (ev) { const x = UNI.data().events.find(z => z.id === ev.dataset.ev); const mod = x && UNI.data().modules.find(m => m.id === x.mod); close(); lectureNotebook(mod || null, x); return; }
+          const u = e.target.closest('[data-u]'); const x = e.target.closest('[data-x]');
+          if (x && x.dataset.x === '0') { close(); return; }
+          if (!u || u.tagName === 'SELECT' || u.tagName === 'INPUT') return;
+          const D = UNI.data(), k = u.dataset.u;
+          if (k === 'sem') { UNI.addSemester({}); render(); }
+          else if (k === 'units') {
+            const m = modRow(u), cur = ((D.plans || {})[m.id] || {}).units || [];
+            const docs = m.folder ? childrenOf(m.folder).filter(it => it.kind !== 'folder').map(it => it.name) : [];
+            const r = await dialog(`<h2>Stoff: ${esc(m.name)}</h2><p class="lead">Ein Kapitel oder Thema pro Zeile – so groß, dass es an einem Lerntag schaffbar ist.</p>
+              <textarea class="field area" id="unT" rows="12" style="min-height:220px">${esc(cur.map(x => x.t).join('\n'))}</textarea>
+              <div class="acts">${docs.length ? '<button class="btn ghost" data-x="docs">Skripte aus dem Ordner</button>' : ''}<button class="btn ghost" data-x="ch">Kapitel 1–…</button><span style="flex:1"></span><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Speichern</button></div>`, {
+              wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return; const ta = dd.querySelector('#unT');
+                if (x.dataset.x === 'docs') ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + docs.join('\n');
+                else if (x.dataset.x === 'ch') { const n = +(await promptDlg('Kapitel', 'Wie viele Kapitel?', '10', 'Eintragen')) || 0; if (n > 0) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + Array.from({ length: Math.min(n, 60) }, (_, i) => `Kapitel ${i + 1}`).join('\n'); }
+                else cl(x.dataset.x === '1' ? ta.value : null); }),
+            });
+            if (r != null) { UNI.setUnits(m.id, r.split('\n').map(x => x.trim()).filter(Boolean)); }
+            render();
+          }
+          else if (k === 'planics') dl20(new TextEncoder().encode(UNI.planIcs()), 'Lernplan.ics', 'text/calendar');
+          else if (k === 'sub') {
+            const url = await promptDlg('Stundenplan abonnieren', 'Kalender-Link (iCal/webcal) aus LSF, HISinOne, Stud.IP oder Outlook', D.icsUrl || '', 'Abonnieren');
+            if (url == null) return;
+            if (!url.trim()) { D.icsUrl = null; UNI.save(); toast('Abo beendet'); render(); return; }
+            busy('Stundenplan wird geladen …');
+            try { const res = await UNI.subscribe(url); titles = res.titles; busy(false); toast(`${res.events} Termine geladen – wird alle 6 Stunden aktualisiert`); }
+            catch (er) { busy(false); toast(er.message); }
+            render();
+          }
+          else if (k === 'more') {
+            const m = modRow(u), r = u.getBoundingClientRect(), hasF = m.folder && alive(V.byId.get(m.folder));
+            const c = await showMenu([{ head: m.name }, { k: 'count', i: 'clock', l: 'Klausurphase und Schwächen' }, ...(hasF ? [{ k: 'formulas', i: 'file', l: 'Formelsammlung erstellen' }, { k: 'share', i: 'upload', l: 'Als Lernmodul weitergeben' }, ...(window.WBShare && window.WBSync ? [{ k: 'live', i: 'users', l: 'Live mit der Lerngruppe' }] : [])] : []), '-', { k: 'del', i: 'trash', l: 'Modul entfernen', danger: true }], r.right - 230, r.bottom + 4);
+            if (c === 'count') { close(); countdownDialog(m); }
+            else if (c === 'formulas') { close(); formulaDialog(m); }
+            else if (c === 'share') { close(); shareModule(m); }
+            else if (c === 'live') { close(); liveGroup(m); }
+            else if (c === 'del' && await confirmDlg('Modul entfernen?', `„${m.name}“ wird aus der Übersicht entfernt. Der Ordner und die Dokumente bleiben.`, 'Entfernen', true)) { UNI.delModule(m.id); render(); }
+          }
+          else if (k === 'count') { const m = modRow(u); close(); countdownDialog(m); }
+          else if (k === 'sem-other') { const name = await promptDlg('Neues Semester', 'Name', UNI.semesterFor(new Date(Date.now() + 183 * 864e5)).name, 'Anlegen'); if (name) { UNI.addSemester({ name }); render(); } }
+          else if (k === 'add') { if (!D.cur) UNI.addSemester({}); UNI.addModule({ name: 'Neues Modul', color: COLORS[D.modules.length % COLORS.length] }); render(); const ins = $$('[data-k=name]', d); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); } }
+          else if (k === 'folder') { const m = modRow(u); const f = await uniFolder(m); close(); go({ kind: 'folder', id: f }); }
+          else if (k === 'csv') { const rows = [['Semester', 'Modul', 'ECTS', 'Note', 'Prüfung']].concat(D.modules.map(m => [(D.semesters.find(s => s.id === m.sem) || {}).name || '', m.name, String(m.ects || 0).replace('.', ','), m.grade || '', m.exam ? new Date(m.exam).toLocaleString('de-DE') : ''])); const a = UNI.average(D.modules); rows.push([], ['Schnitt', '', String(a.ects), a.grade != null ? String(a.grade).replace('.', ',') : '']); dl20(new TextEncoder().encode('﻿' + rows.map(r => r.map(c => /[;"\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n')), 'Notenübersicht.csv', 'text/csv'); }
+          else if (k === 'prev' || k === 'next') { wk = new Date(+wk + (k === 'next' ? 7 : -7) * 864e5); render(); }
+          else if (k === 'today') { wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7)); render(); }
+          else if (k === 'clear') { if (await confirmDlg('Stundenplan entfernen?', 'Alle eingelesenen Termine werden gelöscht. Module, Noten und Prüfungstermine bleiben.', 'Entfernen', true)) { D.events = D.events.filter(z => z.src !== 'ics'); titles = null; UNI.save(); render(); } }
+          else if (k === 'mapok') { titles = null; render(); }
+          else if (k === 'perm') { const ok = await UNI.reminders.permission(true); toast(ok ? 'Benachrichtigungen erlaubt' : 'Nicht erlaubt – in den Browser- bzw. Systemeinstellungen freigeben'); UNI.reminders.sync(); render(); }
+          else if (k === 'test') { if (await UNI.reminders.permission(true)) UNI.reminders.test(); else toast('Benachrichtigungen sind nicht erlaubt'); }
+        });
+        show(tab);
+      },
+    });
+    renderContent();
+  }
+  /* ---------- Klausurphase (2.4): Schwächen-Analyse, Countdown, Formelsammlung ---------- */
+  const modDocs = mod => {
+    if (!mod.folder) return [];
+    const out = [], stack = [mod.folder];
+    while (stack.length) { const id = stack.pop(); for (const i of childrenOf(id)) { if (i.kind === 'folder') stack.push(i.id); else if (!i.missing) out.push(i); } }
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  };
+  /* Kapitel einer Seite: letztes Lesezeichen davor */
+  function chapterOf(st, pid) {
+    const at = new Map((st.pages || []).map((p, i) => [p.id, i])), n = at.get(pid); if (n == null) return null;
+    let best = null, bi = -1;
+    const walk = l => (l || []).forEach(b => { const i = at.get(b.pid); if (i != null && i <= n && i >= bi) { bi = i; best = b.title; } walk(b.kids); });
+    walk(st.bookmarks);
+    return { title: best && !/^Seite \d+$/.test(best) ? best : null, page: n + 1 };
+  }
+  const cardWeak = c => (c.lapses || 0) >= 2 || ((c.reps || c.lapses) && (c.ef || 2.5) < 2.1);
+  /* Themen eines Moduls, die in Probeklausuren oder beim Kartenlernen oft falsch waren. Neuere Klausuren zählen mehr. */
+  async function moduleStudy(mod) {
+    const T = new Map(), r = { docs: [], due: 0, cards: 0, weakCards: 0, exams: [], topics: [] };
+    for (const d of modDocs(mod)) {
+      let st = null; try { st = await ST.getBlob('state:' + d.id); } catch (e) { continue; }
+      const cards = (st && st.cards) || [], due = cards.filter(c => (c.due || 0) <= Date.now()).length, weak = cards.filter(cardWeak);
+      r.docs.push({ doc: d, due, total: cards.length, weak: weak.length }); r.due += due; r.cards += cards.length; r.weakCards += weak.length;
+      if (!st) continue;
+      (st.exams || []).slice().reverse().forEach((x, k) => {
+        r.exams.push({ ...x, doc: d });
+        for (const t of x.topics || []) {
+          const key = t.t.toLowerCase().trim(), e = T.get(key) || { t: t.t, got: 0, max: 0, n: 0, src: 'exam', doc: d.id, page: null }, w = Math.pow(0.6, k);
+          e.got += t.got * w; e.max += t.max * w; e.n++; if (e.page == null && t.pid) { const c = chapterOf(st, t.pid); if (c) { e.page = c.page; e.doc = d.id; } } T.set(key, e);
+        }
+      });
+      const by = new Map();
+      for (const c of cards) { const ch = c.pid ? chapterOf(st, c.pid) : null, k = (ch && ch.title) || d.name; const e = by.get(k) || { all: 0, bad: 0, page: null }; e.all++; if (cardWeak(c)) { e.bad++; if (e.page == null && ch) e.page = ch.page; } by.set(k, e); }
+      for (const [k, e] of by) if (e.bad >= 2 && e.bad / e.all >= 0.25) { const key = k.toLowerCase().trim(), o = T.get(key); if (o) { o.got += e.all - e.bad; o.max += e.all; o.cards = e.bad; } else T.set(key, { t: k, got: e.all - e.bad, max: e.all, n: 1, src: 'cards', cards: e.bad, doc: d.id, page: e.page }); }
+    }
+    r.exams.sort((a, b) => b.at - a.at);
+    r.topics = [...T.values()].map(e => ({ t: e.t, ok: e.max ? Math.round(e.got / e.max * 100) / 100 : 1, src: e.src, cards: e.cards || 0, doc: e.doc, page: e.page })).filter(e => e.ok < (e.src === 'exam' ? 0.65 : 0.8)).sort((a, b) => a.ok - b.ok).slice(0, 8);
+    UNI.setWeak(mod.id, r.topics);
+    return r;
+  }
+  /* nächste Prüfung in höchstens 14 Tagen */
+  const examSoon = () => { if (!UNI) return null; const x = UNI.upcomingExams(15).find(e => e.mod && daysTo(e.at) <= 14 && e.at > Date.now()); return x ? x.mod : null; };
+  const dLeft = n => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`);
+  function openStudy(id, q) { ST.markOpened(id); location.href = 'index.html?doc=' + encodeURIComponent(id) + q; }
+  async function countdownDialog(mod) {
+    if (!mod) { mod = examSoon() || (UNI.upcomingExams(200).find(e => e.mod) || {}).mod; if (!mod) { toast('Noch kein Prüfungstermin eingetragen (Studium › Module und Noten).'); return; } }
+    busy('Lernstand wird zusammengestellt …');
+    let s; try { s = await moduleStudy(mod); } finally { busy(false); }
+    const others = UNI.upcomingExams(60).filter(e => e.mod && e.mod.id !== mod.id);
+    await dialog('<div id="cdBody"></div><div class="acts"><button class="btn" data-c="formulas">Formelsammlung</button><button class="btn" data-c="folder">Modulordner</button><button class="btn primary" data-c="x">Fertig</button></div>', {
+      wide: true,
+      onOpen: (d, close) => {
+        const body = d.querySelector('#cdBody');
+        const render = () => {
+          const R = UNI.rest(mod.id), today = UNI.todayPlan().filter(i => i.mod.id === mod.id && i.unit), wk = s.topics, last = s.exams[0];
+          const learnDocs = s.docs.filter(x => x.total).sort((a, b) => b.due - a.due);
+          const rows = [...(R ? R.open : [])];
+          body.innerHTML = `<div class="cdhead" style="--mc:${mod.color || 'var(--accent)'}"><b>${R ? (R.days <= 0 ? 'Heute' : R.days) : '–'}</b><div><h2>${esc(mod.name)}</h2><p>${R ? `${R.days > 1 ? 'Tage bis zur Prüfung · ' : R.days === 1 ? 'Tag bis zur Prüfung · ' : ''}${fmtDT(mod.exam)}${mod.room ? ' · ' + esc(mod.room) : ''}` : 'Kein Prüfungstermin eingetragen'}</p></div></div>
+            <section class="cdsec"><h3>1 · Karten wiederholen</h3>${s.cards ? `<p>${s.due ? `<b>${s.due}</b> von ${s.cards} Karten sind fällig.` : `Nichts fällig, ${s.cards} Karten vorhanden.`}</p><div class="cllist">${learnDocs.map(x => `<div class="clrow"><span class="t"><b>${esc(x.doc.name)}</b><small>${x.due} fällig · ${x.weak} wacklig · ${x.total} Karten</small></span>${x.due ? `<button class="btn sm primary" data-c="study" data-id="${x.doc.id}">Lernen (${x.due})</button>` : ''}${x.weak ? `<button class="btn sm" data-c="weak" data-id="${x.doc.id}">Wacklige</button>` : ''}${R && R.days <= 3 && !x.due ? `<button class="btn sm" data-c="all" data-id="${x.doc.id}">Alle durchgehen</button>` : ''}</div>`).join('')}</div>` : '<p class="note">In diesem Modul gibt es noch keine Lernkarten.</p>'}</section>
+            <section class="cdsec"><h3>2 · Schwache Themen</h3>${wk.length ? `<div class="wklist">${wk.map((w, i) => `<button class="wk" data-c="topic" data-i="${i}"><span>${esc(w.t)}<small>${w.src === 'exam' ? 'aus Probeklausuren' : ''}${w.cards ? `${w.src === 'exam' ? ', ' : ''}${w.cards} wacklige Karten` : ''}${w.page ? ` · S. ${w.page}` : ''}</small></span><i style="--p:${Math.round(w.ok * 100)}%"></i><b>${Math.round(w.ok * 100)} %</b></button>`).join('')}</div><p class="note">Prozent = Anteil richtiger Antworten bzw. sicherer Karten. Diese Themen kommen im Lernplan automatisch öfter dran.</p>` : `<p class="note">${s.exams.some(x => x.topics) || s.weakCards ? 'Keine auffälligen Lücken.' : 'Noch keine Daten. Schreib eine Probeklausur oder lerne Karten, dann stehen hier die Themen, die oft falsch waren.'}</p>`}
+              ${s.docs.length ? `<div class="unibar"><button class="btn sm" data-c="exam">Probeklausur schreiben</button>${last ? `<span class="note">Zuletzt ${new Date(last.at).toLocaleDateString('de-DE')}: Note ${esc(String(last.grade))} (${last.pct} %)</span>` : ''}</div>` : ''}</section>
+            <section class="cdsec"><h3>3 · Restplan</h3>${R && R.all ? (rows.length ? `<p><b>${rows.length}</b> von ${R.all} Einheiten offen, das sind <b>${R.perDay} pro Lerntag</b>.${today.length ? ' Heute dran ist fett.' : ''}</p><div class="cdplan">${rows.map(u => `<label class="chkrow"><input type="checkbox" data-u="${u.i}"> <span${today.some(t => t.unit.i === u.i) ? ' style="font-weight:600"' : ''}>${esc(u.t)}</span></label>`).join('')}</div>` : '<p>Der ganze Stoff ist abgehakt. ✓</p>') : `<p class="note">Kein Stoff eingetragen. <button class="btn sm" data-c="plan">Im Lernplan eintragen</button></p>`}</section>
+            ${others.length ? `<p class="note cdnext">Danach: ${others.slice(0, 4).map(e => `<button class="linkbtn" data-c="mod" data-id="${e.mod.id}">${esc(e.mod.name)} ${dLeft(daysTo(e.at))}</button>`).join(' · ')}</p>` : ''}`;
+        };
+        render();
+        d.addEventListener('change', e => { if (e.target.dataset.u == null) return; UNI.toggleUnit(mod.id, +e.target.dataset.u); setTimeout(render, 250); });
+        d.addEventListener('click', async e => {
+          const b = e.target.closest('[data-c]'); if (!b) return; const k = b.dataset.c, id = b.dataset.id;
+          if (k === 'x') { close(); renderContent(); }
+          else if (k === 'study') { close(); openStudy(id, '&study=1'); }
+          else if (k === 'weak' || k === 'all') { close(); openStudy(id, '&study=' + k); }
+          else if (k === 'topic') { const w = s.topics[+b.dataset.i]; close(); openAt(w.doc, w.page || 0); }
+          else if (k === 'exam') {
+            const list = s.docs; let doc = list[0].doc.id;
+            if (list.length > 1) { const r = b.getBoundingClientRect(); doc = await showMenu([{ head: 'Probeklausur aus …' }, ...list.slice(0, 14).map(x => ({ k: x.doc.id, i: 'file', l: x.doc.name }))], r.left, r.bottom + 4); if (!doc) return; }
+            close(); openStudy(doc, '&exam=1');
+          }
+          else if (k === 'plan') { close(); uniDialog('learn'); }
+          else if (k === 'folder') { const f = await uniFolder(mod); close(); go({ kind: 'folder', id: f }); }
+          else if (k === 'formulas') { close(); formulaDialog(mod); }
+          else if (k === 'mod') { close(); countdownDialog(UNI.data().modules.find(m => m.id === id)); }
+        });
+      },
+    });
+  }
+  /* Formelsammlung: Formeln aus allen Skripten des Moduls suchen, abwählen, als ein Blatt speichern */
+  async function formulaDialog(mod) {
+    const docs = modDocs(mod).filter(d => !/^Formelsammlung /.test(d.name));
+    if (!docs.length) { toast(`Im Ordner von „${mod.name}“ liegen noch keine Skripte.`); return; }
+    await window.WBLazy.load('js/formulas.js'); const F = window.WBFormulas; if (!F) { toast('Formelsuche konnte nicht geladen werden.'); return; }
+    const res = []; let scans = 0;
+    for (const [i, d] of docs.entries()) {
+      busy(`Formeln suchen … ${i + 1} von ${docs.length}`);
+      try { for (const s of (await ST.loadDoc(d.id)).sources) { const r = await F.find(s.bytes); if (!r.textPages) scans++; if (r.hits.length) res.push({ id: d.id, name: d.name, bytes: s.bytes, hits: r.hits.map(h => ({ ...h, on: true })) }); } } catch (e) { console.warn('Formeln', d.name, e); }
+    }
+    busy(false);
+    const all = res.reduce((n, r) => n + r.hits.length, 0), scanTxt = scans ? `${scans} ${scans === 1 ? 'Dokument ist ein Scan' : 'Dokumente sind Scans'} ohne Text und ${scans === 1 ? 'wurde' : 'wurden'} übersprungen (Texterkennung ausführen, dann erneut versuchen).` : '';
+    if (!all) { toast(`Keine Formeln gefunden. ${scanTxt}`); return; }
+    const pick = await dialog(`<h2>Formelsammlung ${esc(mod.name)}</h2><p class="lead">${all} Formeln gefunden. Tippe an, was nicht auf das Blatt soll.${scanTxt ? ' ' + scanTxt : ''}</p>
+      <div class="fxlist">${res.map((r, i) => `<h3 class="lh">${esc(r.name)}</h3><div class="fxgrid">${r.hits.map((h, k) => `<button type="button" class="fx" data-f="${i}:${k}" aria-pressed="true" title="${esc(h.text)}"><span class="fxi">${esc(h.text)}</span><small>S. ${h.page}</small></button>`).join('')}</div>`).join('')}</div>
+      <div class="acts"><span class="note" id="fxN" style="flex:1"></span><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Blatt erstellen</button></div>`, {
+      wide: true,
+      onOpen: (d, close) => {
+        d.classList.add('xwide');
+        const n = () => { d.querySelector('#fxN').textContent = `${res.reduce((s, r) => s + r.hits.filter(h => h.on).length, 0)} ausgewählt`; }; n();
+        d.addEventListener('click', e => {
+          const f = e.target.closest('[data-f]'), x = e.target.closest('[data-x]');
+          if (f) { const [i, k] = f.dataset.f.split(':'), h = res[i].hits[k]; h.on = !h.on; f.setAttribute('aria-pressed', String(h.on)); n(); }
+          else if (x) close(x.dataset.x === '1');
+        });
+        (async () => { for (const [i, r] of res.entries()) { try { const cs = await F.preview(r.bytes, r.hits); if (!d.isConnected) return; cs.forEach((c, k) => { const el = d.querySelector(`[data-f="${i}:${k}"] .fxi`); if (el) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', r.hits[k].text); el.replaceChildren(c); } }); } catch (e) { console.warn('Vorschau', e); } } })();
+      },
+    });
+    const use = res.map(r => ({ ...r, hits: r.hits.filter(h => h.on) })).filter(r => r.hits.length);
+    if (!pick || !use.length) return;
+    busy('Blatt wird gesetzt …');
+    try { const bytes = await F.sheet(use, { title: `Formelsammlung ${mod.name}` }), doc = await importBytes(bytes, `Formelsammlung ${mod.name}`, mod.folder); busy(false); openDoc(doc.id); }
+    catch (e) { busy(false); console.error(e); toast('Die Formelsammlung konnte nicht erstellt werden: ' + e.message); }
+  }
   /* ---------- Rechnungen: offene Posten, Mahnungen, EÜR ---------- */
-  async function allReceipts() {
-    const out = [];
+  /* bestätigte Belege: aus Dokumenten (Belege scannen) und aus dem Belegeingang; raw: auch ungeprüfte und doppelte */
+  async function allReceipts(raw = false) {
+    const out = itemReceipts().filter(r => raw || (!r.check && !r.dup));
     for (const d of V.items.filter(i => i.kind === 'doc' && alive(i) && !i.missing)) {
       let st = null; try { st = await ST.getBlob('state:' + d.id); } catch (e) { continue; }
       for (const r of (st && st.receipts) || []) out.push({ ...r, doc: d.name, docId: d.id });
@@ -1279,40 +1733,6 @@
       for (const r of data) { const o = mine.find(x => x.online.id === r.id); if (!o) continue; L.offers.update(o.no, { state: r.status, answer: { name: r.answer_name, note: r.answer_note, at: r.answered_at } }); toast(`Angebot ${o.no} wurde von ${r.answer_name} ${r.status === 'accepted' ? 'angenommen ✓' : 'abgelehnt'}`); }
     } catch (e) { /* offline */ }
   }
-  /* Texterkennung im Hintergrund (2.3): Warteschlange mit Fortschritt unten rechts, abbrechbar */
-  const OCRQ = { list: [], running: false, stop: false, words: 0, done: 0, el: null };
-  function ocrChip(txt, pct) {
-    if (!OCRQ.el) { OCRQ.el = document.createElement('div'); OCRQ.el.className = 'ocrchip'; OCRQ.el.setAttribute('role', 'status'); document.body.appendChild(OCRQ.el); OCRQ.el.addEventListener('click', e => { if (e.target.closest('[data-stop]')) { OCRQ.stop = true; OCRQ.list.length = 0; } }); }
-    OCRQ.el.innerHTML = `${ico('search')}<span>${esc(txt)}</span>${pct != null ? `<i><b style="width:${Math.round(pct)}%"></b></i>` : ''}<button class="ibtn sm" data-stop title="Abbrechen" aria-label="Texterkennung abbrechen">✕</button>`;
-  }
-  function ocrQueue(docs, langs = lsGet('pdfwb.ocr.langs') || 'deu+eng') {
-    const TL = window.WBTools; if (!TL || !TL.ocr) return;
-    for (const d of docs) if (!OCRQ.list.some(x => x.it.id === d.id)) OCRQ.list.push({ it: d, langs });
-    if (!OCRQ.running) ocrRun();
-  }
-  async function ocrRun() {
-    const TL = window.WBTools; OCRQ.running = true; OCRQ.stop = false;
-    while (OCRQ.list.length && !OCRQ.stop) {
-      const { it, langs } = OCRQ.list.shift(), left = OCRQ.list.length;
-      ocrChip(`Texterkennung: ${it.name}${left ? ` (+${left})` : ''}`, 0);
-      try {
-        const d = await ST.loadDoc(it.id); let stateJson = d.state ? JSON.stringify(d.state) : null, any = false; const sources = [];
-        for (const src of d.sources) {
-          if (OCRQ.stop) break;
-          const x = await TL.ocr(src.bytes, { langs, mode: 'auto', onProgress: (a, n, m) => ocrChip(`Texterkennung: ${it.name} – ${m || ''}`, n ? a / n * 100 : null) });
-          if (x.bytes) { const sid = 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); if (stateJson) stateJson = stateJson.split('"' + src.id + '"').join('"' + sid + '"'); sources.push({ id: sid, name: src.name, bytes: x.bytes }); any = true; OCRQ.words += x.words || 0; }
-          else sources.push(src);
-        }
-        if (any && !OCRQ.stop) { const state = stateJson ? JSON.parse(stateJson) : { v: 1, srcIds: sources.map(x => x.id) }; await ST.saveDoc(it.id, { state: stateJson ? state : null, sources, pages: it.pages }); OCRQ.done++; }
-      } catch (e) { console.warn('OCR', it.name, e); }
-      await new Promise(r => setTimeout(r, 50));
-    }
-    OCRQ.running = false;
-    if (OCRQ.el) { OCRQ.el.remove(); OCRQ.el = null; }
-    if (OCRQ.done) { toast(OCRQ.stop ? 'Texterkennung abgebrochen' : `Durchsuchbar: ${OCRQ.done} ${OCRQ.done === 1 ? 'Dokument' : 'Dokumente'}, ${OCRQ.words} Wörter erkannt`); await refresh(); }
-    else if (OCRQ.stop) toast('Texterkennung abgebrochen');
-    OCRQ.done = 0; OCRQ.words = 0;
-  }
   /* Kleinunternehmer-Wächter (2.3) */
   function kuBox(k) {
     const pct = Math.min(100, Math.round(k.ratio * 100)), F = window.WBLedger.fmt;
@@ -1330,7 +1750,7 @@
     const L = window.WBLedger; if (!L) return;
     offerAnswers();
     const F = L.fmt, TP = window.WBTemplates; let year = new Date().getFullYear();
-    const tabs = [['inv', 'Rechnungen'], ...(L.offers ? [['off', 'Angebote'], ['cust', 'Kunden'], ['rec', 'Wiederkehrend'], ...(L.times ? [['time', 'Zeiten']] : []), ['tax', 'Steuer']] : [])];
+    const tabs = [['inv', 'Rechnungen'], ...(L.offers ? [['off', 'Angebote'], ['cust', 'Kunden'], ...(L.times ? [['time', 'Zeiten']] : []), ['bel', 'Belege'], ['tax', 'Steuer']] : [])];
     await dialog(`<h2>Rechnungen</h2>
       <div class="stabs2" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
       <div id="ldBody"></div><div class="acts">${TP ? '<button class="btn" data-x="newoff">+ Angebot</button><button class="btn" data-x="newinv">+ Rechnung</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
@@ -1339,6 +1759,12 @@
         d.classList.add('xwide');
         const body = d.querySelector('#ldBody');
         const sum = a => a.reduce((s, i) => s + (+i.total || 0), 0);
+        const recHtml = () => {
+          const list = L.recurring ? L.recurring.list() : []; if (!list.length) return '';
+          return `<details class="morehints" ${list.some(r => r.on && r.next <= Date.now()) || d._recOpen ? 'open' : ''} data-rec><summary>Wiederkehrende Rechnungen (${list.length})</summary>` + `<div class="ldtab"><table><thead><tr><th>Kunde</th><th>Rhythmus</th><th class="r">Betrag</th><th>Nächste</th><th>Erstellt</th><th></th></tr></thead><tbody>${list.map(r => { const tot = (r.data.items || []).reduce((s, it) => s + num(it.qty) * num(it.price), 0); return `<tr class="${r.on ? '' : 'paid'}"><td><b>${esc(r.title || '')}</b></td><td>${esc(L.recurring.STEP_L[r.every] || '')}</td><td class="r">${F.eur(tot)} <small class="note">netto</small></td><td>${F.de(r.next)}${r.next <= Date.now() && r.on ? ' <span class="st bad">fällig</span>' : ''}</td><td>${(r.count || 0) + 1}×</td>
+              <td class="ldact">${r.next <= Date.now() && r.on ? `<button class="btn sm primary" data-rc="now" data-id="${r.id}">Jetzt erstellen</button>` : ''}<button class="btn sm ghost" data-rc="toggle" data-id="${r.id}">${r.on ? 'Pausieren' : 'Fortsetzen'}</button><button class="ibtn sm" data-rc="del" data-id="${r.id}" title="Beenden">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>
+              <p class="note">Fällige Rechnungen werden beim Öffnen der Bibliothek vorgeschlagen und mit neuer Nummer, heutigem Datum und Leistungszeitraum erstellt.</p>` + '</details>';
+        };
         const render = () => {
           $$('[data-t]', d).forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === tab)));
           if (tab === 'inv') {
@@ -1346,28 +1772,25 @@
             body.innerHTML = list.length ? `<div class="ldtiles"><div><b>${F.eur(sum(open))}</b><small>${open.length} offen</small></div><div class="${over.length ? 'warn' : ''}"><b>${F.eur(sum(over))}</b><small>${over.length} überfällig</small></div><div><b>${F.eur(sum(list.filter(i => i.paid && new Date(i.paid).getFullYear() === year)))}</b><small>bezahlt ${year}</small></div></div>
             <div class="ldtab"><table><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th class="r">Betrag</th><th>Fällig</th><th>Status</th><th></th></tr></thead><tbody>${list.map(i => { const st = L.status(i), lv = (i.reminders || []).length; return `<tr class="${st}"><td><b>${esc(i.no)}</b>${i.einvoice ? ' <small class="tag">E</small>' : ''}</td><td>${esc(i.date || '')}</td><td>${esc(i.customer || '')}</td><td class="r">${F.eur(i.total)}</td><td>${F.de(L.dueOf(i))}</td>
               <td>${st === 'paid' ? `<span class="st ok">bezahlt ${F.de(i.paid)}</span>` : st === 'overdue' ? `<span class="st bad">überfällig${lv ? ` · ${lv}× erinnert` : ''}</span>` : `<span class="st">${i.sent ? 'gesendet ' + F.de(i.sent) : 'offen'}</span>`}</td>
-              <td class="ldact">${i.doc ? `<button class="btn sm" data-ld="mail" data-no="${esc(i.no)}" title="Per E-Mail senden">${ico('mail')}Senden</button>` : ''}${st === 'paid' ? `<button class="btn sm" data-ld="unpaid" data-no="${esc(i.no)}">Offen</button>` : `<button class="btn sm" data-ld="paid" data-no="${esc(i.no)}">Bezahlt</button>${st === 'overdue' ? `<button class="btn sm" data-ld="remind" data-no="${esc(i.no)}">${['Erinnerung', '1. Mahnung', '2. Mahnung'][Math.min(lv, 2)]}</button>` : ''}`}${i.data && TP ? `<button class="btn sm ghost" data-ld="again" data-no="${esc(i.no)}" title="Als Vorlage für eine neue Rechnung">Kopie</button>` : ''}<button class="ibtn sm" data-ld="del" data-no="${esc(i.no)}" title="Aus der Liste entfernen">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>
-            ${L.parseBank ? `<div class="unibar" style="margin-top:10px"><label class="btn" style="cursor:pointer">${ico('upload')}Kontoauszug abgleichen<input type="file" accept=".csv,.txt,.xml,.camt,text/csv,application/xml" data-bank hidden></label><span class="note">CSV oder CAMT aus dem Online-Banking: bezahlte Rechnungen werden erkannt</span></div>` : ''}
+              <td class="ldact">${st === 'paid' ? '' : st === 'overdue' ? `<button class="btn sm primary" data-ld="remind" data-no="${esc(i.no)}">${['Erinnern', '1. Mahnung', '2. Mahnung', 'Mahnlauf'][Math.min(lv, 3)]}</button>` : i.doc && !i.sent ? `<button class="btn sm primary" data-ld="mail" data-no="${esc(i.no)}">Senden</button>` : ''}${st === 'paid' ? '' : `<button class="btn sm" data-ld="paid" data-no="${esc(i.no)}">Bezahlt</button>`}<button class="ibtn sm" data-ld="more" data-no="${esc(i.no)}" aria-label="Weitere Aktionen für ${esc(i.no)}">${ico('more')}</button></td></tr>`; }).join('')}</tbody></table></div>
+            ${L.parseBank ? `<div class="unibar" style="margin-top:10px"><label class="btn" style="cursor:pointer">${ico('upload')}Kontoauszug abgleichen<input type="file" accept=".csv,.txt,.xml,.camt,text/csv,application/xml" data-bank hidden></label><span class="note">CSV oder CAMT aus dem Online-Banking: bezahlte Rechnungen werden erkannt</span>${over.length ? '<span style="flex:1"></span><button class="btn" data-x="dun">Mahnlauf …</button>' : ''}</div>` : ''}
+            ${recHtml()}
             <p class="note">Rechnungen aus dem Assistenten landen automatisch hier. Gespeichert auf diesem Gerät.</p>`
-              : '<p class="note">Noch keine Rechnungen. Erstelle eine mit „+ Rechnung“; sie erscheint dann hier mit Fälligkeit und Status.</p>';
+              : '<p class="note">Noch keine Rechnungen. Erstelle eine mit „+ Rechnung“; sie erscheint dann hier mit Fälligkeit und Status.</p>' + recHtml();
           } else if (tab === 'off') {
             const list = L.offers.list();
             body.innerHTML = list.length ? `<div class="ldtab"><table><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th class="r">Betrag</th><th>Status</th><th></th></tr></thead><tbody>${list.map(o => `<tr class="${o.state === 'declined' ? 'paid' : ''}"><td><b>${esc(o.no)}</b></td><td>${esc(o.date || '')}</td><td>${esc(o.customer || '')}</td><td class="r">${F.eur(o.total)}</td>
               <td>${o.state === 'accepted' ? `<span class="st ok">angenommen${o.answer && o.answer.name ? ' von ' + esc(o.answer.name) : ''}${o.invoice ? ' → ' + esc(o.invoice) : ''}</span>` : o.state === 'declined' ? '<span class="st">abgelehnt</span>' : `<span class="st">${o.sent ? 'gesendet ' + F.de(o.sent) : 'offen'}</span>`}</td>
-              <td class="ldact">${o.doc ? `<button class="btn sm" data-of="mail" data-no="${esc(o.no)}">${ico('mail')}Senden</button>` : ''}${o.doc && window.WBSync && o.state === 'open' ? `<button class="btn sm" data-of="online" data-no="${esc(o.no)}" title="Link, über den der Kunde online annimmt">${o.online ? 'Link' : 'Online-Link'}</button>` : ''}${o.state !== 'accepted' && TP ? `<button class="btn sm primary" data-of="convert" data-no="${esc(o.no)}">In Rechnung umwandeln</button>` : ''}${o.state === 'open' ? `<button class="btn sm ghost" data-of="decline" data-no="${esc(o.no)}">Abgelehnt</button>` : ''}<button class="ibtn sm" data-of="del" data-no="${esc(o.no)}" title="Entfernen">${ico('trash')}</button></td></tr>`).join('')}</tbody></table></div>
-            <p class="note">„In Rechnung umwandeln“ übernimmt Kunde und Positionen; du kannst vor dem Erstellen noch alles ändern.</p>`
+              <td class="ldact">${o.state === 'open' && o.doc && !o.sent ? `<button class="btn sm" data-of="mail" data-no="${esc(o.no)}">Senden</button>` : ''}${o.state !== 'accepted' && o.state !== 'declined' && TP || o.state === 'accepted' && !o.invoice && TP ? `<button class="btn sm primary" data-of="convert" data-no="${esc(o.no)}">Zur Rechnung</button>` : ''}<button class="ibtn sm" data-of="more" data-no="${esc(o.no)}" aria-label="Weitere Aktionen für ${esc(o.no)}">${ico('more')}</button></td></tr>`).join('')}</tbody></table></div>
+            <p class="note">„Zur Rechnung“ übernimmt Kunde und Positionen; du kannst vor dem Erstellen noch alles ändern.</p>`
               : '<p class="note">Noch keine Angebote. Erstelle eins mit „+ Angebot“ – angenommene Angebote werden mit einem Klick zur Rechnung.</p>';
           } else if (tab === 'cust') {
             const list = L.customers.list();
-            body.innerHTML = `${list.length ? `<div class="ldtab"><table><thead><tr><th>Kunde</th><th>E-Mail</th><th class="r">Rechnungen</th><th class="r">Umsatz</th><th class="r">Offen</th><th></th></tr></thead><tbody>${list.map(c => { const s = L.customers.stats(c.id) || {}; return `<tr><td><b>${esc(c.name)}</b><br><small class="note">${esc((c.address || '').split('\n').slice(1).join(', '))}</small></td><td>${esc(c.email || '')}</td><td class="r">${s.n || 0}</td><td class="r">${F.eur(s.total)}</td><td class="r">${s.open ? F.eur(s.open) : ''}</td>
-              <td class="ldact">${TP ? `<button class="btn sm" data-cu="inv" data-id="${c.id}">Rechnung</button>` : ''}<button class="btn sm ghost" data-cu="edit" data-id="${c.id}">Bearbeiten</button><button class="ibtn sm" data-cu="del" data-id="${c.id}" title="Entfernen">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">Noch keine Kunden. Kunden werden beim Erstellen von Rechnungen und Angeboten automatisch gespeichert, oder du legst sie hier an.</p>'}
+            body.innerHTML = `${list.length ? `<div class="ldtab"><table><thead><tr><th>Kunde</th><th class="r">Berechnet</th><th class="r">Offen</th><th class="r">Stunden</th><th class="r">pro Stunde</th><th></th></tr></thead><tbody>${list.map(c => { const s = L.project(c.id); return `<tr><td><button class="linkbtn" data-cu="view" data-id="${c.id}"><b>${esc(c.name)}</b></button><br><small class="note">${esc(c.email || (c.address || '').split('\n').slice(1).join(', '))}</small></td><td class="r">${F.eur(s.net)}</td><td class="r">${s.open ? F.eur(s.open) : ''}</td><td class="r">${s.hours ? fmtHrs(s.hours) : ''}</td><td class="r">${s.rate != null ? F.eur(s.rate) : ''}</td>
+              <td class="ldact"><button class="btn sm" data-cu="view" data-id="${c.id}">Übersicht</button><button class="ibtn sm" data-cu="more" data-id="${c.id}" aria-label="Weitere Aktionen für ${esc(c.name)}">${ico('more')}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">Noch keine Kunden. Kunden werden beim Erstellen von Rechnungen und Angeboten automatisch gespeichert, oder du legst sie hier an.</p>'}
               <div class="unibar" style="margin-top:10px"><button class="btn" data-cu="new">+ Kunde</button>${list.length ? '<button class="btn ghost" data-cu="csv">Als CSV</button>' : ''}</div>`;
-          } else if (tab === 'rec') {
-            const list = L.recurring.list();
-            body.innerHTML = list.length ? `<div class="ldtab"><table><thead><tr><th>Kunde</th><th>Rhythmus</th><th class="r">Betrag</th><th>Nächste</th><th>Erstellt</th><th></th></tr></thead><tbody>${list.map(r => { const tot = (r.data.items || []).reduce((s, it) => s + num(it.qty) * num(it.price), 0); return `<tr class="${r.on ? '' : 'paid'}"><td><b>${esc(r.title || '')}</b></td><td>${esc(L.recurring.STEP_L[r.every] || '')}</td><td class="r">${F.eur(tot)} <small class="note">netto</small></td><td>${F.de(r.next)}${r.next <= Date.now() && r.on ? ' <span class="st bad">fällig</span>' : ''}</td><td>${(r.count || 0) + 1}×</td>
-              <td class="ldact">${r.next <= Date.now() && r.on ? `<button class="btn sm primary" data-rc="now" data-id="${r.id}">Jetzt erstellen</button>` : ''}<button class="btn sm ghost" data-rc="toggle" data-id="${r.id}">${r.on ? 'Pausieren' : 'Fortsetzen'}</button><button class="ibtn sm" data-rc="del" data-id="${r.id}" title="Beenden">${ico('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>
-              <p class="note">Fällige Rechnungen werden beim Öffnen der Bibliothek vorgeschlagen und mit neuer Nummer, heutigem Datum und Leistungszeitraum erstellt.</p>`
-              : '<p class="note">Keine wiederkehrenden Rechnungen. Beim Erstellen einer Rechnung „Wiederholen: monatlich“ (oder vierteljährlich, jährlich) wählen – etwa für Wartungsverträge, Unterricht oder Miete.</p>';
+          } else if (tab === 'bel') {
+            body.innerHTML = '<p class="note">Belege werden gesammelt …</p>'; receiptsTab(body, year);
           } else if (tab === 'time') {
             const T = L.times, run = T.running(), CU = L.customers.list(), cn = cid => (L.customers.get(cid) || {}).name || 'ohne Kunde';
             const list = T.list().slice(0, 200), open = list.filter(t => t.end && !t.billed);
@@ -1411,6 +1834,8 @@
         render();
         d.addEventListener('change', async e => {
           if (e.target.id === 'kuFounded') { lsSet('pdfwb.ku.founded', e.target.value.trim()); render(); return; }
+          if (e.target.dataset.r) { const it = V.byId.get(e.target.closest('[data-item]').dataset.item), k = e.target.dataset.r, v = e.target.value.trim(), val = k === 'total' || k === 'vat' ? (v ? num(v) : null) : v; await ST.update(it.id, { receipt: { ...it.receipt, [k]: val } }); await refresh(); return; }
+          if (e.target.matches('[data-rfile]')) { const fs = [...e.target.files]; let n = 0; for (const [i, f] of fs.entries()) { busy(`Beleg ${i + 1} von ${fs.length} wird gelesen …`); try { n += await takeReceipt(new Uint8Array(await f.arrayBuffer()), f.name, 'Hochgeladen'); } catch (er) { toast(`${f.name}: ${er.message || er}`); } } busy(false); await refresh(); if (n < fs.length) toast(`${fs.length - n} ${fs.length - n === 1 ? 'Datei war' : 'Dateien waren'} schon da oder nicht lesbar`); render(); return; }
           if (!e.target.matches('[data-bank]') || !e.target.files[0]) return;
           let tx; try { tx = L.parseBank(await e.target.files[0].text()); } catch (er) { toast('Kontoauszug nicht lesbar: ' + er.message); return; }
           const res = L.matchBank(tx), hits = res.filter(r => r.inv);
@@ -1427,41 +1852,44 @@
           const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; render(); return; }
           const b = e.target.closest('[data-ld]');
           if (b) {
-            const no = b.dataset.no, inv = L.list().find(x => x.no === no); if (!inv) return;
-            if (b.dataset.ld === 'paid') { const v = await promptDlg('Zahlungseingang', 'Bezahlt am', new Date().toLocaleDateString('de-DE'), 'Als bezahlt markieren'); if (!v) return; const p = F.pDate(v) || new Date(); L.update(no, { paid: +p }); }
-            else if (b.dataset.ld === 'unpaid') L.update(no, { paid: null });
-            else if (b.dataset.ld === 'mail') { mailInvoice(inv, 'invoice'); return; }
-            else if (b.dataset.ld === 'again') { newDoc('invoice', { ...inv.data }); return; }
-            else if (b.dataset.ld === 'del') { if (await confirmDlg('Aus der Liste entfernen?', `Rechnung ${no} wird nur aus dem Rechnungsbuch entfernt, das PDF bleibt.`, 'Entfernen', true)) L.remove(no); }
-            else if (b.dataset.ld === 'remind') {
-              const level = Math.min(3, (inv.reminders || []).length + 1);
-              const fee = level >= 2 ? +((await promptDlg(L.LEVEL[level], 'Mahngebühr in € (0 für keine)', level === 2 ? '5,00' : '10,00', 'Erstellen')) || '0').replace(',', '.') || 0 : 0;
-              busy('Wird erstellt …');
-              const bytes = await L.reminderPdf(inv, level, fee);
-              const doc = await importBytes(bytes, `${L.LEVEL[level]} ${no} ${inv.customer || ''}`.trim(), targetFolder());
-              L.update(no, { reminders: [...(inv.reminders || []), { at: Date.now(), level, fee }] });
-              busy(false); close(); openDoc(doc.id); return;
+            const no = b.dataset.no, inv = L.list().find(x => x.no === no); if (!inv) return; let k = b.dataset.ld;
+            if (k === 'more') { const st = L.status(inv), q = b.getBoundingClientRect(); k = await showMenu([{ head: `Rechnung ${no}` }, ...(inv.doc && V.byId.get(inv.doc) ? [{ k: 'open', i: 'open', l: 'PDF öffnen' }, { k: 'mail', i: 'mail', l: inv.sent ? 'Erneut senden …' : 'Senden …' }] : []), ...(st === 'paid' ? [{ k: 'unpaid', i: 'restore', l: 'Wieder als offen führen' }] : [{ k: 'remind', i: 'clock', l: 'Erinnerung oder Mahnung …' }, ...(st === 'overdue' ? [{ k: 'nodun', i: 'close', l: inv.noDun ? 'Wieder im Mahnlauf' : 'Vom Mahnlauf ausnehmen' }] : [])]), ...(inv.data && TP ? [{ k: 'again', i: 'copy', l: 'Als Vorlage für eine neue' }] : []), '-', { k: 'del', i: 'trash', l: 'Aus der Liste entfernen', danger: true }], q.right - 230, q.bottom + 4); if (!k) return; }
+            if (k === 'open') { close(); openDoc(inv.doc); return; }
+            if (k === 'nodun') L.update(no, { noDun: !inv.noDun });
+            if (k === 'paid') { const v = await promptDlg('Zahlungseingang', 'Bezahlt am', new Date().toLocaleDateString('de-DE'), 'Als bezahlt markieren'); if (!v) return; const p = F.pDate(v) || new Date(); L.update(no, { paid: +p }); }
+            else if (k === 'unpaid') L.update(no, { paid: null });
+            else if (k === 'mail') { mailInvoice(inv, 'invoice'); return; }
+            else if (k === 'again') { newDoc('invoice', { ...inv.data }); return; }
+            else if (k === 'del') { if (await confirmDlg('Aus der Liste entfernen?', `Rechnung ${no} wird nur aus dem Rechnungsbuch entfernt, das PDF bleibt.`, 'Entfernen', true)) L.remove(no); }
+            else if (k === 'remind') {
+              if (L.status(inv) !== 'overdue') { toast(`Rechnung ${no} ist erst am ${F.de(L.dueOf(inv))} fällig.`); return; }
+              if (inv.noDun) L.update(no, { noDun: false });
+              close(); dunningDialog(no); return;
             }
             render(); return;
           }
           const o = e.target.closest('[data-of]');
           if (o) {
-            const of = L.offers.list().find(x => x.no === o.dataset.no); if (!of) return;
-            if (o.dataset.of === 'mail') { mailInvoice(of, 'offer'); return; }
-            if (o.dataset.of === 'online') { offerOnline(of); return; }
-            if (o.dataset.of === 'convert') { newDoc('invoice', { ...(of.data || { to: of.to }), fromOffer: of.no, service: '' }); return; }
-            if (o.dataset.of === 'decline') L.offers.update(of.no, { state: 'declined' });
-            if (o.dataset.of === 'del' && await confirmDlg('Angebot entfernen?', `${of.no} wird nur aus der Liste entfernt, das PDF bleibt.`, 'Entfernen', true)) L.offers.remove(of.no);
+            const of = L.offers.list().find(x => x.no === o.dataset.no); if (!of) return; let k = o.dataset.of;
+            if (k === 'more') { const q = o.getBoundingClientRect(); k = await showMenu([{ head: `Angebot ${of.no}` }, ...(of.doc && V.byId.get(of.doc) ? [{ k: 'open', i: 'open', l: 'PDF öffnen' }, { k: 'mail', i: 'mail', l: of.sent ? 'Erneut senden …' : 'Senden …' }, ...(window.WBSync && of.state === 'open' ? [{ k: 'online', i: 'link', l: 'Link zum Online-Annehmen' }] : [])] : []), ...(of.state === 'open' ? [{ k: 'decline', i: 'close', l: 'Als abgelehnt markieren' }] : []), '-', { k: 'del', i: 'trash', l: 'Aus der Liste entfernen', danger: true }], q.right - 230, q.bottom + 4); if (!k) return; }
+            if (k === 'open') { close(); openDoc(of.doc); return; }
+            if (k === 'mail') { mailInvoice(of, 'offer'); return; }
+            if (k === 'online') { offerOnline(of); return; }
+            if (k === 'convert') { newDoc('invoice', { ...(of.data || { to: of.to }), fromOffer: of.no, service: '' }); return; }
+            if (k === 'decline') L.offers.update(of.no, { state: 'declined' });
+            if (k === 'del' && await confirmDlg('Angebot entfernen?', `${of.no} wird nur aus der Liste entfernt, das PDF bleibt.`, 'Entfernen', true)) L.offers.remove(of.no);
             render(); return;
           }
           const cu = e.target.closest('[data-cu]');
           if (cu) {
-            const c = cu.dataset.id ? L.customers.get(cu.dataset.id) : null;
-            if (cu.dataset.cu === 'new') await custDialog();
-            else if (cu.dataset.cu === 'edit' && c) await custDialog(c);
-            else if (cu.dataset.cu === 'del' && c && await confirmDlg('Kunden entfernen?', `„${c.name}“ wird aus dem Adressbuch entfernt. Rechnungen bleiben.`, 'Entfernen', true)) L.customers.remove(c.id);
-            else if (cu.dataset.cu === 'inv' && c) { newDoc('invoice', { cid: c.id, to: c.address, buyerEmail: c.email, buyerVatId: c.vatId, leitweg: c.leitweg, formal: c.formal }); return; }
-            else if (cu.dataset.cu === 'csv') { const q = s => (/[;"\n]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : s); dl20(new TextEncoder().encode('﻿' + [['Name', 'Anschrift', 'E-Mail', 'USt-IdNr.', 'Leitweg-ID', 'Notiz'], ...L.customers.list().map(c => [c.name, (c.address || '').split('\n').slice(1).join(', '), c.email, c.vatId, c.leitweg, c.note])].map(r => r.map(q).join(';')).join('\r\n')), 'Kunden.csv', 'text/csv'); }
+            const c = cu.dataset.id ? L.customers.get(cu.dataset.id) : null; let k = cu.dataset.cu;
+            if (k === 'view' && c) { close(); customerDialog(c.id); return; }
+            if (k === 'more' && c) { const q = cu.getBoundingClientRect(); k = await showMenu([{ head: c.name }, ...(TP ? [{ k: 'inv', i: 'euro', l: 'Neue Rechnung' }] : []), { k: 'edit', i: 'edit', l: 'Bearbeiten' }, '-', { k: 'del', i: 'trash', l: 'Entfernen', danger: true }], q.right - 230, q.bottom + 4); if (!k) return; }
+            if (k === 'new') await custDialog();
+            else if (k === 'edit' && c) await custDialog(c);
+            else if (k === 'del' && c && await confirmDlg('Kunden entfernen?', `„${c.name}“ wird aus dem Adressbuch entfernt. Rechnungen bleiben.`, 'Entfernen', true)) L.customers.remove(c.id);
+            else if (k === 'inv' && c) { newDoc('invoice', { cid: c.id, to: c.address, buyerEmail: c.email, buyerVatId: c.vatId, leitweg: c.leitweg, formal: c.formal }); return; }
+            else if (k === 'csv') { const q = s => (/[;"\n]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : s); dl20(new TextEncoder().encode('﻿' + [['Name', 'Anschrift', 'E-Mail', 'USt-IdNr.', 'Leitweg-ID', 'Notiz'], ...L.customers.list().map(c => [c.name, (c.address || '').split('\n').slice(1).join(', '), c.email, c.vatId, c.leitweg, c.note])].map(r => r.map(q).join(';')).join('\r\n')), 'Kunden.csv', 'text/csv'); }
             render(); return;
           }
           const rc = e.target.closest('[data-rc]');
@@ -1518,12 +1946,24 @@
             else { const r = L.euer(year, d._exp); dl20(new TextEncoder().encode(r.csv), `EÜR ${year}.csv`, 'text/csv'); }
             return;
           }
+          const re = e.target.closest('[data-re]');
+          if (re) {
+            const k = re.dataset.re, tr = re.closest('[data-item]'), id = tr && tr.dataset.item, it = id && V.byId.get(id);
+            const upd = async (i, p) => { await ST.update(i.id, { receipt: { ...i.receipt, ...p } }); };
+            if (k === 'setup') { close(); inboxSetup(); return; }
+            if (k === 'open') { close(); openDoc(re.dataset.id); return; }
+            if (k === 'ok') await upd(it, { check: false });
+            else if (k === 'okall') { const l = V.items.filter(i => i.receipt && i.receipt.check && alive(i)), bad = l.filter(i => i.receipt.total == null || !F.pDate(i.receipt.date || '')); for (const i of l) if (!bad.includes(i)) await upd(i, { check: false }); if (bad.length) toast(`${bad.length} ${bad.length === 1 ? 'Beleg hat' : 'Belege haben'} noch kein Datum oder keinen Betrag`); }
+            else if (k === 'more') { const q = re.getBoundingClientRect(), c = await showMenu([{ head: it.name }, { k: 'open', i: 'open', l: 'Beleg öffnen' }, { k: 'dup', i: 'copy', l: it.receipt.dup ? 'Kein Duplikat, mitzählen' : 'Als doppelt markieren' }, '-', { k: 'trash', i: 'trash', l: 'In den Papierkorb', danger: true }], q.right - 230, q.bottom + 4); if (!c) return; if (c === 'open') { close(); openDoc(id); return; } if (c === 'dup') await upd(it, { dup: !it.receipt.dup }); if (c === 'trash') await ST.trash([id]); }
+            await refresh(); render(); return;
+          }
           const x = e.target.closest('[data-x]'); if (!x) return;
-          if (x.dataset.x === '0') close();
+          if (x.dataset.x === 'dun') { close(); dunningDialog(); return; }
+          if (x.dataset.x === '0') { close(); renderContent(); }
           else if (x.dataset.x === 'newinv') newDoc('invoice');
           else if (x.dataset.x === 'newoff') newDoc('offer');
         });
-        L.onChange(() => { if (tab !== 'tax') render(); });
+        L.onChange(() => { if (d.isConnected && tab !== 'tax' && tab !== 'bel') render(); });
       },
     });
   }
@@ -1533,280 +1973,267 @@
     const c = r.cid && L.customers.get(r.cid);
     return `<div class="unistrip" style="--mc:var(--accent)">${ico('clock')}<span><b>Zeit läuft</b> seit ${new Date(r.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${esc(c ? c.name : 'ohne Kunde')}${r.project ? ' · ' + esc(r.project) : ''}</span><button class="btn sm primary" onclick="WBLedger.times.stop();this.closest('.unistrip').remove()">Stopp</button><button class="btn sm ghost" data-uni="time">Zeiten</button></div>`;
   }
-  /* ---------- Studium: Semester, Module, Stundenplan, Erinnerungen (2.1) ---------- */
-  const UNI = window.WBUni || null;
-  const fmtDT = t => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const fmtT = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const daysTo = t => Math.ceil((t - Date.now()) / 864e5);
-  const toLocalInput = t => { if (!t) return ''; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-  /* Ordner für ein Modul (unter dem Semesterordner), bei Bedarf anlegen */
-  async function uniFolder(mod) {
-    if (mod.folder && alive(V.byId.get(mod.folder))) return mod.folder;
-    const D = UNI.data(), sem = D.semesters.find(s => s.id === mod.sem);
-    let parent = null;
-    if (sem) {
-      if (!sem.folder || !alive(V.byId.get(sem.folder))) { const f = await ST.createFolder({ name: sem.name, icon: 'school', color: '#3b6cf6' }); sem.folder = f.id; }
-      parent = sem.folder;
-    }
-    const f = await ST.createFolder({ name: mod.name, parent, icon: 'book', color: mod.color || '#3b6cf6' });
-    mod.folder = f.id; UNI.save(); await refresh();
-    return f.id;
+  /* ---------- Mahnlauf (2.4): überfällige Rechnungen täglich prüfen, passende Stufe vorbereiten, auf Klick senden ---------- */
+  function dunStrip() {
+    const L = window.WBLedger; if (!L || !L.dunning || V.q || V.selecting || V.view.kind !== 'folder' || V.view.id) return '';
+    const r = L.dunning().filter(x => x.ready); if (!r.length) return '';
+    return `<div class="unistrip" style="--mc:var(--danger)">${ico('euro')}<span><b>${r.length === 1 ? `Rechnung ${esc(r[0].inv.no)} ist überfällig` : `${r.length} Rechnungen sind überfällig`}</b> · ${L.fmt.eur(r.reduce((s, x) => s + (+x.inv.total || 0), 0))} · ${r.length === 1 ? L.LEVEL[r[0].level] : 'Mahnlauf'} ist vorbereitet</span><button class="btn sm primary" data-uni="dun">Ansehen</button></div>`;
   }
-  /* Mitschrift zur laufenden (oder gewählten) Vorlesung: Notizbuch im Modulordner, Name mit Datum */
-  async function lectureNotebook(mod, ev) {
-    const name = `${ev ? ev.title : mod.name} – ${new Date().toLocaleDateString('de-DE')}`;
-    busy('Notizbuch wird angelegt …');
-    try {
-      const folder = mod ? await uniFolder(mod) : targetFolder();
-      const bytes = await makeNotebook({ name, paper: 'lined', format: 'A4', land: false, pages: 6, cover: false, color: mod ? mod.color : '#3b6cf6' });
-      const doc = await importBytes(bytes, name, folder);
-      busy(false); await openDoc(doc.id);
-    } catch (e) { busy(false); console.error(e); toast('Das Notizbuch konnte nicht erstellt werden.'); }
+  /* einmal am Tag melden (wenn Benachrichtigungen erlaubt sind) und die Leiste auffrischen */
+  function dunDaily() {
+    const L = window.WBLedger; if (!L || !L.dunning) return;
+    const n = L.dunning().filter(x => x.ready).length, day = new Date().toDateString(); if (!n || lsGet('pdfwb.dun.seen') === day) return;
+    lsSet('pdfwb.dun.seen', day);
+    if ('Notification' in window && Notification.permission === 'granted') try { const x = new Notification('Mahnlauf vorbereitet', { body: `${n} ${n === 1 ? 'Rechnung ist' : 'Rechnungen sind'} überfällig.`, tag: 'pdfwb-dun' }); x.onclick = () => { focus(); x.close(); dunningDialog(); }; } catch (e) { /* Android-Browser: nur Leiste */ }
+    if (!$('.dlg')) renderContent();
   }
-  /* Leiste über den Dokumenten: laufende Vorlesung, im Modulordner Modulinfos */
-  function uniStrip() {
-    if (!UNI || V.q || V.selecting || V.view.kind !== 'folder') return '';
-    const D = UNI.data();
-    const inMod = V.view.id && D.modules.find(m => m.folder === V.view.id);
-    if (inMod) {
-      const ex = inMod.exam ? daysTo(inMod.exam) : null;
-      return `<div class="unistrip" style="--mc:${inMod.color || 'var(--accent)'}">${ico('book')}<span><b>${esc(inMod.name)}</b> · ${inMod.ects || 0} ECTS${inMod.grade ? ' · Note ' + esc(String(inMod.grade)) : ''}${inMod.exam ? ` · Prüfung ${ex > 0 ? `in ${ex} ${ex === 1 ? 'Tag' : 'Tagen'}` : ex === 0 ? 'heute' : 'war'} (${fmtDT(inMod.exam)}${inMod.room ? ', ' + esc(inMod.room) : ''})` : ''}</span>${inMod.group && inMod.group.length ? `<button class="btn sm" data-uni="group" data-mod="${inMod.id}">Lerngruppe (${inMod.group.length})</button>` : ''}<button class="btn sm" data-uni="note" data-mod="${inMod.id}">Neue Mitschrift</button><button class="btn sm ghost" data-uni="open">Studium</button></div>`;
-    }
-    if (V.view.id) return '';
-    const n = UNI.now();
-    if (!n) { const tp = UNI.todayPlan().filter(i => i.unit || i.review || i.exam); if (!tp.length) return ''; return `<div class="unistrip" style="--mc:var(--accent)">${ico('school')}<span><b>Heute lernen:</b> ${tp.slice(0, 4).map(i => esc(i.exam ? 'Prüfung ' + i.mod.name : i.review ? 'Wiederholen ' + i.mod.name : i.mod.name + ' – ' + i.unit.t)).join(' · ')}${tp.length > 4 ? ` · +${tp.length - 4}` : ''}</span><button class="btn sm ghost" data-uni="learn">Lernplan</button></div>`; }
-    return `<div class="unistrip now" style="--mc:${n.mod ? n.mod.color : 'var(--accent)'}">${ico('school')}<span><b>Jetzt: ${esc(n.ev.title)}</b> · ${fmtT(n.ev.at)}–${fmtT(n.ev.end)}${n.ev.room ? ' · ' + esc(n.ev.room) : ''}</span><button class="btn sm primary" data-uni="note" data-mod="${n.mod ? n.mod.id : ''}" data-ev="1">Mitschrift starten</button>${n.mod && n.mod.folder ? `<button class="btn sm ghost" data-uni="folder" data-f="${n.mod.folder}">Ordner</button>` : ''}</div>`;
+  function dunText(inv, level, fee) {
+    const L = window.WBLedger, P = (window.WBTemplates && WBTemplates.profile()) || {}, F = L.fmt, sie = inv.formal !== false, due = F.de(L.dueOf(inv)), dl = F.de(Date.now() + (level === 1 ? 10 : 7) * 864e5);
+    const hi = sie ? 'Sehr geehrte Damen und Herren,' : `Hallo ${String(inv.customer || '').split(/[\s,]/)[0]},`, sum = F.eur((+inv.total || 0) + (+fee || 0));
+    const body = level === 1
+      ? `${sie ? 'sicher ist es Ihnen entgangen' : 'sicher ist es dir nur durchgerutscht'}: Die Rechnung ${inv.no} über ${F.eur(inv.total)} war am ${due} fällig und ist noch offen. ${sie ? 'Bitte überweisen Sie' : 'Bitte überweise'} den Betrag bis zum ${dl}.\n\n${sie ? 'Hat sich Ihre Zahlung' : 'Hat sich deine Zahlung'} mit dieser E-Mail überschnitten, ${sie ? 'betrachten Sie sie' : 'betrachte sie'} bitte als erledigt.`
+      : `trotz Erinnerung ist die Rechnung ${inv.no} über ${F.eur(inv.total)} (fällig am ${due}) weiterhin offen. ${sie ? 'Bitte überweisen Sie' : 'Bitte überweise'} ${fee ? `${sum} (einschließlich ${F.eur(fee)} Mahngebühr)` : sum} bis zum ${dl}.${level === 3 ? ' Danach behalte ich mir weitere Schritte vor.' : ''}`;
+    return `${hi}\n\n${body}\n\nDas Schreiben ${sie ? 'finden Sie' : 'findest du'} im Anhang.\n\nMit freundlichen Grüßen\n${P.name || P.company || ''}`;
   }
-  function bindUniStrip(c) {
-    $$('[data-uni]', c).forEach(b => b.onclick = () => {
-      const k = b.dataset.uni, D = UNI.data(), mod = D.modules.find(m => m.id === b.dataset.mod) || null;
-      if (k === 'note') lectureNotebook(mod, b.dataset.ev ? (UNI.now() || {}).ev : null);
-      else if (k === 'folder') go({ kind: 'folder', id: b.dataset.f });
-      else if (k === 'time') ledgerDialog('time');
-      else if (k === 'learn') uniDialog('learn');
-      else if (k === 'tax') ledgerDialog('tax');
-      else if (k === 'group' && mod) groupDialog(mod.name, mod.group || []);
-      else uniDialog();
-    });
+  const dunSubject = (inv, level) => `${window.WBLedger.LEVEL[level]} zur Rechnung ${inv.no}`;
+  /* ein Schreiben erzeugen, ablegen und im Rechnungsbuch vermerken */
+  async function dunCreate(inv, level, fee) {
+    const L = window.WBLedger, bytes = await L.reminderPdf(inv, level, fee), src = inv.doc && V.byId.get(inv.doc);
+    const doc = await importBytes(bytes, `${L.LEVEL[level]} ${inv.no} ${inv.customer || ''}`.trim(), src ? src.folder : targetFolder());
+    return { bytes, doc, name: `${L.LEVEL[level]} ${inv.no}.pdf`.replace(/[\\/:*?"<>|]/g, '-') };
   }
-  /* Lerngruppe (2.2): Modulordner mit allen Skripten, Markierungen und Karten als eine Datei (.lernmodul) */
-  async function shareModule(m) {
-    if (!window.WBFile || !m.folder) return;
-    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
-    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
-    busy(`${docs.length} Dokumente werden gepackt …`);
-    try {
-      const files = [{ name: 'modul.json', bytes: new TextEncoder().encode(JSON.stringify({ format: 'pdfwb-lernmodul', v: 1, module: { name: m.name, ects: m.ects, exam: m.exam, room: m.room, color: m.color }, units: ((UNI.data().plans || {})[m.id] || {}).units || [], docs: docs.map(d => d.name), at: new Date().toISOString() })) }];
-      for (const d of docs) { const blob = await ST.exportWerkbank(d.id); files.push({ name: 'docs/' + d.name.replace(/[\\/:*?"<>|]/g, '-') + '.werkbank', bytes: new Uint8Array(await blob.arrayBuffer()) }); }
-      const zip = WBFile.zip(files), fname = m.name.replace(/[\\/:*?"<>|]/g, '-') + '.lernmodul', file = new File([zip], fname, { type: 'application/zip' });
-      busy(false);
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: m.name, text: `Lernmodul ${m.name} für die PDF Werkbank` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      dl20(zip, fname, 'application/zip');
-      toast(`${fname} gespeichert – in die Lerngruppe schicken; dort einfach in die Bibliothek ziehen`);
-    } catch (e) { busy(false); console.error(e); toast('Packen fehlgeschlagen: ' + e.message); }
-  }
-  /* Lerngruppe live (2.3): ein Link für alle Dokumente des Moduls; jedes Dokument wird gemeinsam bearbeitet (Freigabe-Links) */
-  const b64u = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const unb64u = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
-  async function liveGroup(m) {
-    if (!window.WBSync || !WBSync.ready()) { toast('Für die Live-Lerngruppe bitte unten links unter „Sync“ anmelden.'); return; }
-    const docs = childrenOf(m.folder).filter(it => it.kind !== 'folder');
-    if (!docs.length) { toast('Im Ordner liegen noch keine Dokumente.'); return; }
-    busy(`${docs.length} Dokumente werden freigegeben …`);
-    try {
-      const list = [];
-      for (const d of docs) list.push([await WBShare.ensureShare(d, 'edit'), d.name]);
-      busy(false);
-      UNI.updModule(m.id, { group: list });
-      const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, ''), link = `${base}library.html?gruppe=${b64u({ n: m.name, e: m.exam || null, d: list })}`;
-      await dialog(`<h2>Lerngruppe live: ${esc(m.name)}</h2><p class="lead">Wer den Link öffnet, sieht alle ${list.length} Skripte und bearbeitet sie gemeinsam mit dir – Markierungen und Notizen erscheinen bei allen live. Neue Dokumente im Ordner: einfach erneut „Live“ tippen und den Link neu schicken.</p>
-        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div>${WBShare.qrSVG ? WBShare.qrSVG(link, 150) : ''}</div><input class="field" readonly value="${esc(link)}" style="flex:1;min-width:200px"></div>
-        <div class="acts"><button class="btn" data-x="copy">Link kopieren</button>${navigator.share ? '<button class="btn" data-x="share">Teilen …</button>' : ''}<button class="btn primary" data-x="0">Fertig</button></div>`, {
-        wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return;
-          if (x.dataset.x === 'copy') { try { await navigator.clipboard.writeText(link); x.textContent = 'Kopiert ✓'; } catch (er) { toast('Kopieren nicht möglich'); } }
-          else if (x.dataset.x === 'share') { try { await navigator.share({ title: `Lerngruppe ${m.name}`, url: link }); } catch (er) { /* abgebrochen */ } }
-          else cl(); }),
-      });
-    } catch (e) { busy(false); toast(e.message || String(e)); }
-  }
-  async function joinGroup(t) {
-    let g; try { g = unb64u(t); } catch (e) { toast('Der Lerngruppen-Link ist unvollständig.'); return; }
-    let mod = UNI && UNI.moduleForTitle(g.n);
-    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: g.n, exam: g.e || null }); }
-    if (mod) UNI.updModule(mod.id, { group: g.d });
-    history.replaceState(null, '', location.pathname);
-    groupDialog(g.n, g.d);
-  }
-  function groupDialog(name, list) {
-    const href = tok => (window.WBShare && WBShare.linkOf ? WBShare.linkOf(tok) : 'index.html?share=' + tok);
-    dialog(`<h2>Lerngruppe: ${esc(name)}</h2><p class="lead">${list.length} gemeinsame Dokumente. Änderungen sehen alle live.</p>
-      <div class="glist">${list.map(([tok, n]) => `<a class="gitem" href="${esc(href(tok))}">${ico('book')}<span>${esc(n)}</span><b>Öffnen</b></a>`).join('')}</div>
-      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, { wide: true, onOpen: (dd, cl) => dd.querySelector('[data-x]').onclick = () => cl() });
-  }
-  async function importModule(f) {
-    const ent = [...(await WBFile.unzip(new Uint8Array(await f.arrayBuffer()))).entries()].map(([name, bytes]) => ({ name, bytes })), get = n => ent.find(e => e.name === n);
-    const meta = JSON.parse(new TextDecoder().decode(get('modul.json').bytes));
-    if (meta.format !== 'pdfwb-lernmodul') throw new Error('Kein Lernmodul der PDF Werkbank.');
-    let mod = UNI && UNI.moduleForTitle(meta.module.name);
-    if (UNI && !mod) { if (!UNI.data().cur) UNI.addSemester({}); mod = UNI.addModule({ name: meta.module.name, ects: meta.module.ects, exam: meta.module.exam, room: meta.module.room, color: meta.module.color }); }
-    const folder = mod ? await uniFolder(mod) : (await ST.createFolder({ name: meta.module.name, icon: 'book' })).id;
-    if (mod && meta.units && meta.units.length && !UNI.progress(mod.id).all) UNI.setUnits(mod.id, meta.units.map(u => u.t));
-    const docs = ent.filter(e => /^docs\/.+\.werkbank$/.test(e.name)).map(e => new File([e.bytes], e.name.slice(5), { type: 'application/octet-stream' }));
-    await importFiles(docs, folder);
-    toast(`Lernmodul „${meta.module.name}“: ${docs.length} Dokumente übernommen`);
-    go({ kind: 'folder', id: folder });
-  }
-  async function uniDialog(tab = 'mods') {
-    if (!UNI) return;
-    let wk = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
-    let titles = null;
-    await dialog(`<h2>Studium</h2>
-      <div class="stabs2" role="tablist">${[['mods', 'Module und Noten'], ['learn', 'Lernplan'], ['plan', 'Stundenplan'], ['rem', 'Erinnerungen']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
-      <div data-p="mods"></div><div data-p="learn" hidden></div><div data-p="plan" hidden></div><div data-p="rem" hidden></div>
-      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, {
+  const dunMark = (no, level, fee, how, doc) => { const L = window.WBLedger, i = L.list().find(x => x.no === no); L.update(no, { reminders: [...(i.reminders || []), { at: Date.now(), level, fee, how, doc }] }); };
+  async function dunningDialog(only) {
+    const L = window.WBLedger, F = L.fmt, smtp = DESK && DESK.mail ? await DESK.mail({ op: 'config' }).catch(() => null) : null, canSend = !!(smtp && smtp.host);
+    let list = L.dunning().filter(x => !only || x.inv.no === only);
+    if (!list.length) { toast('Keine Rechnung ist überfällig. ✓'); return; }
+    await dialog(`<h2>Mahnlauf</h2><p class="lead">Die Werkbank prüft jeden Tag, welche Rechnung überfällig ist, und schlägt die nächste Stufe vor. Verschickt wird nur, was du hier auslöst.</p><div id="dnBody"></div>
+      <details class="morehints"><summary>Einstellungen</summary><div class="frow"><label class="fld"><span>Kulanz in Tagen</span><input class="field num" data-s="grace" inputmode="numeric" value="${L.dunCfg().grace}"></label><label class="fld"><span>Gebühr 1. Mahnung (€)</span><input class="field num" data-s="fee2" inputmode="decimal" value="${String(L.dunCfg().fee2).replace('.', ',')}"></label><label class="fld"><span>Gebühr 2. Mahnung (€)</span><input class="field num" data-s="fee3" inputmode="decimal" value="${String(L.dunCfg().fee3).replace('.', ',')}"></label></div>
+        <label class="chkrow"><input type="checkbox" data-s="attach" ${L.dunCfg().attach ? 'checked' : ''}> Ursprüngliche Rechnung mit anhängen</label>
+        ${DESK && DESK.mail ? `<button class="btn sm" data-d="smtp">Postausgang ${canSend ? 'ändern' : 'einrichten'}</button>` : ''}</details>
+      <div class="acts"><button class="btn" data-d="x">Schließen</button><button class="btn${canSend ? '' : ' primary'}" data-d="pdf">Nur PDFs erstellen</button>${canSend ? '<button class="btn primary" data-d="send"></button>' : ''}</div>`, {
       wide: true,
       onOpen: (d, close) => {
         d.classList.add('xwide');
-        const P = k => d.querySelector(`[data-p="${k}"]`);
-        const show = t => { tab = t; $$('[data-t]', d).forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); $$('[data-p]', d).forEach(p => { p.hidden = p.dataset.p !== t; }); render(); };
-        const modOpts = (sel, D) => `<option value="">– keinem Modul –</option>${D.modules.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}${D.semesters.length > 1 ? ' (' + esc((D.semesters.find(s => s.id === m.sem) || {}).name || '') + ')' : ''}</option>`).join('')}<option value="+">+ neues Modul …</option>`;
-        function render() {
-          // Fokus behalten, wenn eine Eingabe die Tabelle neu zeichnet
-          const ae = document.activeElement, keep = ae && ae.dataset && ae.dataset.k && ae.closest('[data-m]') ? [ae.closest('[data-m]').dataset.m, ae.dataset.k] : null;
-          render1();
-          const go = d.querySelector('#uGoalOut'), gi = d.querySelector('#uGoal');
-          if (go && gi) { const r = UNI.needed(gi.value); go.innerHTML = !r ? 'z. B. 2,0 eintragen' : !r.open ? (r.possible ? '✓ alle Module benotet, Ziel erreicht' : 'alle Module benotet, Ziel nicht erreicht') : !r.possible ? `<b style="color:var(--danger)">nicht mehr erreichbar</b> – selbst mit 1,0 in den offenen ${r.open} ECTS nicht` : r.easy ? `✓ schon sicher, solange du die offenen ${r.open} ECTS bestehst` : `In den offenen ${r.open} ECTS brauchst du im Schnitt <b>${r.need.toFixed(1).replace('.', ',')}</b> oder besser`; }
-          if (keep) { const el = d.querySelector(`[data-m="${keep[0]}"] [data-k="${keep[1]}"]`); if (el) el.focus(); }
-        }
-        function render1() {
-          const D = UNI.data();
-          if (tab === 'mods') {
-            if (!D.semesters.length) { P('mods').innerHTML = `<p class="lead" style="margin-top:0">Lege dein Semester an und trage die Module ein: mit ECTS, Note und Prüfungstermin. Jedes Modul bekommt auf Wunsch einen eigenen Ordner in der Bibliothek.</p><button class="btn primary" data-u="sem">${esc(UNI.semesterFor().name)} anlegen</button> <button class="btn" data-u="sem-other">Anderes Semester …</button>`; return; }
-            const sem = UNI.current() || D.semesters[D.semesters.length - 1], mods = D.modules.filter(m => m.sem === sem.id);
-            const all = UNI.average(D.modules), cur = UNI.average(mods), ex = UNI.upcomingExams(200)[0];
-            P('mods').innerHTML = `<div class="frow" style="align-items:end"><label class="fld"><span>Semester</span><select class="field" data-u="semsel">${D.semesters.map(s => `<option value="${s.id}" ${s.id === sem.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><div><button class="btn" data-u="sem-other">+ Semester</button></div></div>
-              <div class="ldtiles"><div><b>${cur.grade != null ? cur.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Schnitt dieses Semester · ${cur.ects} ECTS</small></div><div><b>${all.grade != null ? all.grade.toFixed(1).replace('.', ',') : '–'}</b><small>Gesamtschnitt · ${all.ects} ECTS bestanden</small></div><div${ex && daysTo(ex.at) <= 14 ? ' class="warn"' : ''}><b>${ex ? (daysTo(ex.at) <= 0 ? 'heute' : daysTo(ex.at) + ' Tage') : '–'}</b><small>${ex ? 'bis ' + esc(ex.mod ? ex.mod.name : ex.title || 'Prüfung') : 'keine Prüfung eingetragen'}</small></div></div>
-              <div class="unibar goal"><label class="note" for="uGoal">Ziel-Gesamtschnitt</label><input class="field num" id="uGoal" inputmode="decimal" placeholder="2,0" value="${esc(lsGet('pdfwb.uni.goal') || '')}" style="width:70px"><span id="uGoalOut" class="note"></span></div>
-              <div class="ldtab unitab"><table><thead><tr><th>Modul</th><th class="r">ECTS</th><th>Note</th><th>Prüfung</th><th>Raum</th><th></th></tr></thead><tbody>${mods.map(m => `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span><input class="field in" data-k="name" value="${esc(m.name)}" aria-label="Modulname"></td><td class="r"><input class="field in num" data-k="ects" inputmode="decimal" value="${esc(String(m.ects ?? ''))}" aria-label="ECTS"></td><td><input class="field in num" data-k="grade" inputmode="decimal" placeholder="–" value="${esc(String(m.grade ?? ''))}" aria-label="Note"></td><td><input class="field in" type="datetime-local" data-k="exam" value="${toLocalInput(m.exam)}" aria-label="Prüfungstermin"></td><td><input class="field in" data-k="room" value="${esc(m.room || '')}" placeholder="Raum" aria-label="Raum"></td>
-                <td class="ldact"><button class="btn sm" data-u="folder">${m.folder && alive(V.byId.get(m.folder)) ? 'Ordner' : 'Ordner anlegen'}</button>${m.folder && alive(V.byId.get(m.folder)) ? '<button class="btn sm ghost" data-u="share" title="Ordner mit Skripten, Markierungen und Karten als Datei für die Lerngruppe">Teilen</button>' : ''}${m.folder && alive(V.byId.get(m.folder)) && window.WBShare && window.WBSync ? '<button class="btn sm ghost" data-u="live" title="Alle Skripte des Moduls gemeinsam und live mit der Lerngruppe bearbeiten">Live</button>' : ''}<button class="btn sm ghost" data-u="del" aria-label="Modul entfernen">✕</button></td></tr>`).join('') || `<tr><td colspan="6" class="note" style="white-space:normal">Noch keine Module. Trage sie ein oder lies den Stundenplan ein – die Veranstaltungen werden dann als Module vorgeschlagen.</td></tr>`}</tbody></table></div>
-              <div class="unibar" style="margin-top:10px"><button class="btn" data-u="add">+ Modul</button><button class="btn ghost" data-u="csv">Notenübersicht (CSV)</button></div>
-              <p class="note">Schnitt nach ECTS gewichtet, nur bestandene Noten (1,0–4,0), auf eine Nachkommastelle abgeschnitten wie in den meisten Prüfungsordnungen.</p>`;
-          } else if (tab === 'learn') {
-            const cfg = UNI.learnCfg(), withExam = D.modules.filter(m => m.exam && m.exam > Date.now() - 864e5), sch = UNI.schedule().slice(0, 21);
-            const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-            P('learn').innerHTML = withExam.length ? `<p class="lead" style="margin-top:0">Trag pro Modul die Kapitel oder Themen ein. Die Werkbank verteilt sie auf deine Lerntage bis zur Prüfung, die letzten Tage bleiben zum Wiederholen.</p>
-              <div class="ldtab"><table><thead><tr><th>Modul</th><th>Prüfung</th><th class="r">Stoff</th><th></th></tr></thead><tbody>${withExam.map(m => { const pr = UNI.progress(m.id); return `<tr data-m="${m.id}"><td><span class="mdot" style="--mc:${m.color}"></span> <b>${esc(m.name)}</b></td><td>${fmtDT(m.exam)} <small class="note">(${daysTo(m.exam)} T.)</small></td><td class="r">${pr.all ? `${pr.done}/${pr.all} <progress max="${pr.all}" value="${pr.done}" style="width:70px;vertical-align:middle"></progress>` : '–'}</td><td class="ldact"><button class="btn sm" data-u="units">${pr.all ? 'Stoff bearbeiten' : 'Stoff eintragen'}</button></td></tr>`; }).join('')}</tbody></table></div>
-              <div class="unibar" style="margin:10px 0"><span class="note">Lerntage:</span>${WD.map((w, i) => `<label class="chkrow" style="min-height:0"><input type="checkbox" data-wd="${i + 1}" ${cfg.days.includes(i + 1) ? 'checked' : ''}>${w}</label>`).join('')}<label class="note" style="display:flex;gap:6px;align-items:center">Wiederholung <input class="field" type="number" min="0" max="7" data-lc="review" value="${cfg.review}" style="width:58px"> Tage vorher</label></div>
-              ${sch.length ? `<div class="lplan">${sch.map(d => `<div class="lday${d.day === UNI.dayKey(Date.now()) ? ' today' : ''}"><div class="udh">${new Date(d.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${d.items.map(i => i.exam ? `<div class="lit exam" style="--mc:${i.mod.color}">Prüfung ${esc(i.mod.name)}</div>` : i.review ? `<div class="lit rev" style="--mc:${i.mod.color}">Wiederholen: ${esc(i.mod.name)}</div>` : `<label class="lit" style="--mc:${i.mod.color}"><input type="checkbox" data-done="${i.mod.id}:${i.unit.i}"> <span><small>${esc(i.mod.name)}</small>${esc(i.unit.t)}</span></label>`).join('')}</div>`).join('')}</div>
-                <div class="unibar" style="margin-top:10px"><button class="btn ghost" data-u="planics">Lernplan in den Kalender (.ics)</button></div>` : ''}`
-              : '<p class="note">Für einen Lernplan brauchen die Module einen Prüfungstermin (unter „Module und Noten“ oder aus dem Stundenplan).</p>';
-          } else if (tab === 'plan') {
-            const evs = UNI.week(wk), days = [0, 1, 2, 3, 4, 5, 6].filter(i => i < 5 || evs.some(e => (new Date(e.at).getDay() + 6) % 7 === i));
-            const icsN = D.events.filter(e => e.src === 'ics').length;
-            P('plan').innerHTML = `<div class="unibar" style="margin-bottom:10px"><label class="btn primary" style="cursor:pointer">${ico('upload')}Stundenplan (.ics) einlesen<input type="file" accept=".ics,text/calendar" data-u="ics" hidden></label><button class="btn" data-u="sub">${D.icsUrl ? 'Abo ändern' : 'Kalender-Link abonnieren'}</button>${icsN ? `<button class="btn ghost" data-u="clear">Stundenplan entfernen</button>` : ''}<span class="grow" style="flex:1"></span><button class="btn sm" data-u="prev" aria-label="Vorige Woche">‹</button><b>${wk.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} – ${new Date(+wk + 6 * 864e5).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</b><button class="btn sm" data-u="next" aria-label="Nächste Woche">›</button><button class="btn sm ghost" data-u="today">Heute</button></div>
-              ${titles && titles.length ? `<div class="unimap"><b>Veranstaltungen zuordnen</b><p class="note" style="margin:2px 0 8px">Damit Mitschriften und Aufnahmen im richtigen Modulordner landen.</p>${titles.map((t, i) => `<label class="fld"><span>${esc(t.title)} <small class="note">(${t.n}×)</small></span><select class="field" data-map="${i}">${modOpts(t.mod, D)}</select></label>`).join('')}<button class="btn sm" data-u="mapok">Fertig</button></div>` : ''}
-              ${D.events.length ? `<div class="uniweek" style="--n:${days.length}">${days.map(i => { const day = new Date(+wk + i * 864e5), list = evs.filter(e => (new Date(e.at).getDay() + 6) % 7 === i), today = day.toDateString() === new Date().toDateString(); return `<div class="uday${today ? ' today' : ''}"><div class="udh">${day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>${list.map(e => `<button type="button" class="uev${e.exam ? ' exam' : ''}" style="--mc:${e.module ? e.module.color : 'var(--muted)'}" data-ev="${e.id}" data-at="${e.at}" title="${esc(e.title)}"><b>${e.allDay ? 'ganztägig' : fmtT(e.at) + '–' + fmtT(e.end)}</b><span>${esc(e.title)}</span>${e.room ? `<small>${esc(e.room)}</small>` : ''}</button>`).join('') || '<div class="note uempty">frei</div>'}</div>`; }).join('')}</div>`
-                : `<p class="note">So bekommst du die Datei: In HISinOne, Stud.IP, LSF, Moodle, ILIAS oder Outlook gibt es beim Stundenplan „Exportieren“ bzw. „iCal“. Die Datei hier einlesen – die Werkbank erkennt Vorlesungen, Übungen und Klausurtermine.</p>`}
-              <p class="note">Ein Klick auf einen Termin legt eine Mitschrift im Ordner des Moduls an.</p>`;
-          } else {
-            const r = D.rem || {}, N = UNI.reminders;
-            P('rem').innerHTML = `<p class="lead" style="margin-top:0">${N.native() ? 'Die App erinnert dich auch, wenn sie geschlossen ist.' : 'Im Browser und in der Desktop-App kommen Erinnerungen, solange die Werkbank geöffnet ist (auch im Hintergrund). Zuverlässig auch bei geschlossener App: in der Android-App.'}</p>
-              <label class="chkrow"><input type="checkbox" data-r="daily" ${r.daily ? 'checked' : ''}> Tägliche Lern-Erinnerung um <input class="field" type="time" data-r="time" value="${esc(r.time || '18:00')}" style="width:110px;margin-left:6px"></label>
-              <label class="chkrow"><input type="checkbox" data-r="exams" ${r.exams ? 'checked' : ''}> Prüfungen: eine Woche und einen Tag vorher</label>
-              <label class="chkrow"><input type="checkbox" data-r="lectures" ${r.lectures ? 'checked' : ''}> 10 Minuten vor jeder Vorlesung (aus dem Stundenplan)</label>
-              <div class="unibar" style="margin-top:12px"><button class="btn" data-u="perm">Benachrichtigungen erlauben</button><button class="btn ghost" data-u="test">Test</button><span class="note" id="remInfo"></span></div>
-              ${N.plan().length ? `<h3 class="lh">Als Nächstes</h3><ul class="note" style="margin:4px 0 0;padding-left:18px">${N.plan().slice(0, 5).map(n => `<li>${fmtDT(n.at)} – ${esc(n.title)}</li>`).join('')}</ul>` : ''}`;
-            N.permission(false).then(ok => { const i = d.querySelector('#remInfo'); if (i) i.textContent = ok ? 'Benachrichtigungen sind erlaubt ✓' : N.supported() ? 'Noch nicht erlaubt' : 'Dieses Gerät unterstützt keine Benachrichtigungen'; });
-          }
-        }
-        const modRow = el => UNI.data().modules.find(m => m.id === el.closest('[data-m]').dataset.m);
-        d.addEventListener('change', async e => {
-          const t = e.target, D = UNI.data();
-          if (t.dataset.u === 'semsel') { D.cur = t.value; UNI.save(); render(); return; }
-          if (t.id === 'uGoal') { lsSet('pdfwb.uni.goal', t.value.trim()); render(); return; }
-          if (t.dataset.wd) { const c = UNI.learnCfg(), w = +t.dataset.wd; c.days = t.checked ? [...new Set([...c.days, w])] : c.days.filter(x => x !== w); D.learn = c; UNI.save(); render(); return; }
-          if (t.dataset.lc) { const c = UNI.learnCfg(); c[t.dataset.lc] = Math.max(0, +t.value || 0); D.learn = c; UNI.save(); render(); return; }
-          if (t.dataset.done) { const [mid, i] = t.dataset.done.split(':'); UNI.toggleUnit(mid, +i); if (t.checked) toast('Erledigt ✓'); setTimeout(render, 250); return; }
-          if (t.dataset.k) {
-            const m = modRow(t), k = t.dataset.k; let v = t.value.trim();
-            if (k === 'ects') v = +v.replace(',', '.') || 0;
-            if (k === 'grade') { if (v && UNI.pGrade(v) == null) { toast('Note zwischen 1,0 und 5,0'); t.value = m.grade || ''; return; } v = v || null; }
-            if (k === 'exam') v = v ? +new Date(v) : null;
-            if (k === 'name' && !v) { t.value = m.name; return; }
-            UNI.updModule(m.id, { [k]: v });
-            if (k === 'name' && m.folder && alive(V.byId.get(m.folder))) { await ST.update(m.folder, { name: v }); await refresh(); }
-            if (k !== 'name' && k !== 'room') setTimeout(render, 0); // nach dem Fokuswechsel (Tab)
-            return;
-          }
-          if (t.dataset.r) { const r = D.rem || (D.rem = {}); r[t.dataset.r] = t.type === 'checkbox' ? t.checked : t.value; if (t.checked) await UNI.reminders.permission(true); UNI.save(); render(); return; }
-          if (t.dataset.map != null) {
-            const ti = titles[+t.dataset.map];
-            if (t.value === '+') { const name = await promptDlg('Neues Modul', 'Name', ti.title.replace(/^(VL|Vorlesung|Übung|Tutorium)\s+/i, ''), 'Anlegen'); if (!name) { t.value = ti.mod || ''; return; } if (!D.cur) UNI.addSemester({}); const m = UNI.addModule({ name, color: COLORS[UNI.data().modules.length % COLORS.length] }); ti.mod = m.id; }
-            else ti.mod = t.value || null;
-            UNI.linkTitle(ti.key, ti.mod); render(); return;
-          }
-          if (t.dataset.u === 'ics' && t.files[0]) {
-            try {
-              const r = UNI.importIcs(await t.files[0].text());
-              titles = r.titles;
-              toast(`${r.events} Termine eingelesen${r.exams ? `, ${r.exams} Prüfung${r.exams === 1 ? '' : 'en'}` : ''}`);
-              const first = UNI.list(Date.now() - 864e5, Date.now() + 180 * 864e5).find(x => !x.allDay);
-              if (first && !UNI.week(wk).length) { wk = new Date(first.at); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7)); }
-            } catch (er) { toast('Stundenplan nicht lesbar: ' + er.message); }
-            render();
-          }
+        const body = d.querySelector('#dnBody'), mailOf = i => i.email || ((i.cid && L.customers.get(i.cid)) || {}).email || '';
+        const st = new Map(list.map(x => [x.inv.no, { on: x.ready || !!only && !x.end, level: x.level, fee: x.fee, email: mailOf(x.inv) }]));
+        const render = () => {
+          body.innerHTML = `<div class="ldtab"><table><thead><tr><th></th><th>Rechnung</th><th class="r">Offen</th><th>Überfällig</th><th>Schreiben</th><th>Gebühr €</th><th>E-Mail</th><th></th></tr></thead><tbody>${list.map(x => { const s = st.get(x.inv.no), rem = x.inv.reminders || [], last = rem[rem.length - 1]; return `<tr data-no="${esc(x.inv.no)}"><td><input type="checkbox" data-k="on" ${s.on ? 'checked' : ''} ${x.end ? 'disabled' : ''} aria-label="${esc(x.inv.no)} auswählen"></td><td><b>${esc(x.inv.no)}</b><br><small class="note">${esc(x.inv.customer || '')}</small></td><td class="r">${F.eur(x.inv.total)}</td><td>${x.days} ${x.days === 1 ? 'Tag' : 'Tage'}${last ? `<br><small class="note">${L.LEVEL[last.level] || ''} am ${F.de(last.at)}</small>` : ''}</td>
+            <td>${x.end ? '<span class="note">Alle Stufen verschickt</span>' : `<select class="field in" data-k="level" aria-label="Stufe">${[1, 2, 3].map(n => `<option value="${n}" ${n === s.level ? 'selected' : ''}>${L.LEVEL[n]}</option>`).join('')}</select>${x.ready ? '' : `<br><small class="note">Vorschlag ab ${F.de(x.readyAt)}</small>`}`}</td><td><input class="field in num" data-k="fee" inputmode="decimal" value="${String(s.fee).replace('.', ',')}" ${x.end || s.level === 1 ? 'disabled' : ''} aria-label="Mahngebühr"></td><td><input class="field in" type="email" data-k="email" value="${esc(s.email)}" placeholder="fehlt" aria-label="E-Mail" style="min-width:150px"></td><td class="ldact"><button class="btn sm ghost" data-d="paid">Bezahlt</button></td></tr>`; }).join('')}</tbody></table></div>${list.some(x => x.end) ? '<p class="note">Nach der 2. Mahnung kommt als nächster Schritt meist ein gerichtlicher Mahnbescheid oder ein Inkassobüro. Das macht die Werkbank nicht.</p>' : ''}`;
+          count();
+        };
+        const chosen = () => list.filter(x => !x.end && st.get(x.inv.no).on);
+        const count = () => { const n = chosen().length, b = d.querySelector('[data-d=send]'), p = d.querySelector('[data-d=pdf]'); if (b) { b.textContent = n === 1 ? '1 Schreiben senden' : `${n} Schreiben senden`; b.disabled = !n; } p.disabled = !n; };
+        render();
+        d.addEventListener('change', e => {
+          const t = e.target;
+          if (t.dataset.s) { L.setDunCfg({ [t.dataset.s]: t.type === 'checkbox' ? t.checked : Math.max(0, +t.value.replace(',', '.') || 0) }); return; }
+          const tr = t.closest('[data-no]'); if (!tr || !t.dataset.k) return; const s = st.get(tr.dataset.no), k = t.dataset.k;
+          if (k === 'on') s.on = t.checked; else if (k === 'level') { s.level = +t.value; const c = L.dunCfg(); s.fee = s.level === 2 ? c.fee2 : s.level === 3 ? c.fee3 : 0; render(); } else if (k === 'fee') s.fee = Math.max(0, +t.value.replace(',', '.') || 0); else s.email = t.value.trim();
+          count();
         });
         d.addEventListener('click', async e => {
-          const t = e.target.closest('[data-t]'); if (t) { show(t.dataset.t); return; }
-          const ev = e.target.closest('[data-ev][data-at]');
-          if (ev) { const x = UNI.data().events.find(z => z.id === ev.dataset.ev); const mod = x && UNI.data().modules.find(m => m.id === x.mod); close(); lectureNotebook(mod || null, x); return; }
-          const u = e.target.closest('[data-u]'); const x = e.target.closest('[data-x]');
-          if (x && x.dataset.x === '0') { close(); return; }
-          if (!u || u.tagName === 'SELECT' || u.tagName === 'INPUT') return;
-          const D = UNI.data(), k = u.dataset.u;
-          if (k === 'sem') { UNI.addSemester({}); render(); }
-          else if (k === 'units') {
-            const m = modRow(u), cur = ((D.plans || {})[m.id] || {}).units || [];
-            const docs = m.folder ? childrenOf(m.folder).filter(it => it.kind !== 'folder').map(it => it.name) : [];
-            const r = await dialog(`<h2>Stoff: ${esc(m.name)}</h2><p class="lead">Ein Kapitel oder Thema pro Zeile – so groß, dass es an einem Lerntag schaffbar ist.</p>
-              <textarea class="field area" id="unT" rows="12" style="min-height:220px">${esc(cur.map(x => x.t).join('\n'))}</textarea>
-              <div class="acts">${docs.length ? '<button class="btn ghost" data-x="docs">Skripte aus dem Ordner</button>' : ''}<button class="btn ghost" data-x="ch">Kapitel 1–…</button><span style="flex:1"></span><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Speichern</button></div>`, {
-              wide: true, onOpen: (dd, cl) => dd.addEventListener('click', async ev => { const x = ev.target.closest('[data-x]'); if (!x) return; const ta = dd.querySelector('#unT');
-                if (x.dataset.x === 'docs') ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + docs.join('\n');
-                else if (x.dataset.x === 'ch') { const n = +(await promptDlg('Kapitel', 'Wie viele Kapitel?', '10', 'Eintragen')) || 0; if (n > 0) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + Array.from({ length: Math.min(n, 60) }, (_, i) => `Kapitel ${i + 1}`).join('\n'); }
-                else cl(x.dataset.x === '1' ? ta.value : null); }),
-            });
-            if (r != null) { UNI.setUnits(m.id, r.split('\n').map(x => x.trim()).filter(Boolean)); }
-            render();
+          const b = e.target.closest('[data-d]'); if (!b) return; const k = b.dataset.d;
+          if (k === 'x') { close(); renderContent(); return; }
+          if (k === 'smtp') { close(); await smtpDialog(); dunningDialog(only); return; }
+          if (k === 'paid') { const no = b.closest('[data-no]').dataset.no, v = await promptDlg('Zahlungseingang', 'Bezahlt am', new Date().toLocaleDateString('de-DE'), 'Als bezahlt markieren'); if (!v) return; L.update(no, { paid: +(F.pDate(v) || new Date()) }); list = list.filter(x => x.inv.no !== no); if (list.length) render(); else { close(); renderContent(); } return; }
+          const rows = chosen(); if (!rows.length) return;
+          if (k === 'send') { const bad = rows.find(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(st.get(x.inv.no).email)); if (bad) { toast(`Für ${bad.inv.no} fehlt eine gültige E-Mail-Adresse.`); return; } }
+          const done = [], fail = [];
+          for (const [i, x] of rows.entries()) {
+            const s = st.get(x.inv.no); busy(`${k === 'send' ? 'Senden' : 'Erstellen'} … ${i + 1} von ${rows.length}`);
+            let r = null;
+            try {
+              r = await dunCreate(x.inv, s.level, s.fee);
+              if (k === 'send') {
+                const att = [{ filename: r.name, bytes: r.bytes, type: 'application/pdf' }];
+                if (L.dunCfg().attach && x.inv.doc && V.byId.get(x.inv.doc)) try { att.push({ filename: `Rechnung ${x.inv.no}.pdf`.replace(/[\\/:*?"<>|]/g, '-'), bytes: (await ST.loadDoc(x.inv.doc)).sources[0].bytes, type: 'application/pdf' }); } catch (er) { /* PDF fehlt: ohne */ }
+                await DESK.mail({ op: 'send', to: s.email, subject: dunSubject(x.inv, s.level), text: dunText(x.inv, s.level, s.fee), attachments: att });
+              }
+              dunMark(x.inv.no, s.level, s.fee, k === 'send' ? 'smtp' : 'pdf', r.doc.id); done.push({ ...r, inv: x.inv, s });
+            } catch (er) { console.error(er); fail.push(`${x.inv.no}: ${er.message || er}`); if (r && r.doc) await ST.destroy([r.doc.id]).catch(() => {}); }
           }
-          else if (k === 'planics') dl20(new TextEncoder().encode(UNI.planIcs()), 'Lernplan.ics', 'text/calendar');
-          else if (k === 'sub') {
-            const url = await promptDlg('Stundenplan abonnieren', 'Kalender-Link (iCal/webcal) aus LSF, HISinOne, Stud.IP oder Outlook', D.icsUrl || '', 'Abonnieren');
-            if (url == null) return;
-            if (!url.trim()) { D.icsUrl = null; UNI.save(); toast('Abo beendet'); render(); return; }
-            busy('Stundenplan wird geladen …');
-            try { const res = await UNI.subscribe(url); titles = res.titles; busy(false); toast(`${res.events} Termine geladen – wird alle 6 Stunden aktualisiert`); }
-            catch (er) { busy(false); toast(er.message); }
-            render();
-          }
-          else if (k === 'share') { const m = modRow(u); close(); shareModule(m); }
-          else if (k === 'live') { const m = modRow(u); close(); liveGroup(m); }
-          else if (k === 'sem-other') { const name = await promptDlg('Neues Semester', 'Name', UNI.semesterFor(new Date(Date.now() + 183 * 864e5)).name, 'Anlegen'); if (name) { UNI.addSemester({ name }); render(); } }
-          else if (k === 'add') { if (!D.cur) UNI.addSemester({}); UNI.addModule({ name: 'Neues Modul', color: COLORS[D.modules.length % COLORS.length] }); render(); const ins = $$('[data-k=name]', d); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); } }
-          else if (k === 'del') { const m = modRow(u); if (await confirmDlg('Modul entfernen?', `„${m.name}“ wird aus der Übersicht entfernt. Der Ordner und die Dokumente bleiben.`, 'Entfernen', true)) { UNI.delModule(m.id); render(); } }
-          else if (k === 'folder') { const m = modRow(u); const f = await uniFolder(m); close(); go({ kind: 'folder', id: f }); }
-          else if (k === 'csv') { const rows = [['Semester', 'Modul', 'ECTS', 'Note', 'Prüfung']].concat(D.modules.map(m => [(D.semesters.find(s => s.id === m.sem) || {}).name || '', m.name, String(m.ects || 0).replace('.', ','), m.grade || '', m.exam ? new Date(m.exam).toLocaleString('de-DE') : ''])); const a = UNI.average(D.modules); rows.push([], ['Schnitt', '', String(a.ects), a.grade != null ? String(a.grade).replace('.', ',') : '']); dl20(new TextEncoder().encode('﻿' + rows.map(r => r.map(c => /[;"\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n')), 'Notenübersicht.csv', 'text/csv'); }
-          else if (k === 'prev' || k === 'next') { wk = new Date(+wk + (k === 'next' ? 7 : -7) * 864e5); render(); }
-          else if (k === 'today') { wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7)); render(); }
-          else if (k === 'clear') { if (await confirmDlg('Stundenplan entfernen?', 'Alle eingelesenen Termine werden gelöscht. Module, Noten und Prüfungstermine bleiben.', 'Entfernen', true)) { D.events = D.events.filter(z => z.src !== 'ics'); titles = null; UNI.save(); render(); } }
-          else if (k === 'mapok') { titles = null; render(); }
-          else if (k === 'perm') { const ok = await UNI.reminders.permission(true); toast(ok ? 'Benachrichtigungen erlaubt' : 'Nicht erlaubt – in den Browser- bzw. Systemeinstellungen freigeben'); UNI.reminders.sync(); render(); }
-          else if (k === 'test') { if (await UNI.reminders.permission(true)) UNI.reminders.test(); else toast('Benachrichtigungen sind nicht erlaubt'); }
+          busy(false); await refresh(); close();
+          if (fail.length) toast(`${fail.length} nicht ${k === 'send' ? 'gesendet' : 'erstellt'} – ${fail[0]}`);
+          if (k === 'send') { if (done.length) toast(`${done.length} ${done.length === 1 ? 'Schreiben' : 'Schreiben'} gesendet`); return; }
+          if (done.length) dunMails(done);
         });
-        show(tab);
       },
     });
-    renderContent();
+  }
+  /* ohne eigenen Postausgang: je Schreiben PDF speichern und die Mail mit fertigem Text öffnen */
+  function dunMails(done) {
+    return dialog(`<h2>${done.length === 1 ? 'Schreiben erstellt' : `${done.length} Schreiben erstellt`}</h2><p class="lead">${done.length === 1 ? 'Es liegt' : 'Sie liegen'} in der Bibliothek. „E-Mail“ speichert das PDF und öffnet dein Mail-Programm mit dem fertigen Text; das PDF dort anhängen.</p>
+      <div class="cllist">${done.map((r, i) => `<div class="clrow"><span class="t"><b>${esc(r.name.replace(/\.pdf$/, ''))}</b><small>${esc(r.inv.customer || '')}${r.s.email ? ' · ' + esc(r.s.email) : ''}</small></span><button class="btn sm" data-o="${i}">Öffnen</button><button class="btn sm primary" data-m="${i}">E-Mail</button></div>`).join('')}</div><div class="acts"><button class="btn primary" data-x>Fertig</button></div>`, {
+      wide: true, onOpen: (d, close) => d.addEventListener('click', e => {
+        const o = e.target.closest('[data-o]'), m = e.target.closest('[data-m]');
+        if (o) { close(); openDoc(done[+o.dataset.o].doc.id); }
+        else if (m) { const r = done[+m.dataset.m]; dl20(r.bytes, r.name, 'application/pdf'); location.href = `mailto:${encodeURIComponent(r.s.email)}?subject=${encodeURIComponent(dunSubject(r.inv, r.s.level))}&body=${encodeURIComponent(dunText(r.inv, r.s.level, r.s.fee))}`; m.textContent = 'Geöffnet ✓'; }
+        else if (e.target.closest('[data-x]')) close();
+      }),
+    });
+  }
+  /* ---------- Projekt-Übersicht je Kunde (2.4): Angebote, Zeiten, Rechnungen, Zahlungen, tatsächlicher Stundenlohn ---------- */
+  const fmtHrs = h => (Math.round(h * 100) / 100).toLocaleString('de-DE') + ' Std.';
+  function customerDialog(cid) {
+    const L = window.WBLedger, F = L.fmt;
+    return dialog('<div id="pjBody"></div><div class="acts"><button class="btn" data-p="back">Alle Kunden</button><button class="btn primary" data-p="x">Fertig</button></div>', {
+      wide: true,
+      onOpen: (d, close) => {
+        d.classList.add('xwide');
+        const body = d.querySelector('#pjBody');
+        const render = () => {
+          const r = L.project(cid); if (!r) { close(); return; }
+          const feed = [...r.offers.map(o => ({ at: +F.pDate(o.date) || o.created, t: `Angebot ${o.no}`, s: { open: 'offen', accepted: 'angenommen', declined: 'abgelehnt' }[o.state] || '', a: o.total, doc: o.doc })),
+            ...r.invoices.map(i => ({ at: +F.pDate(i.date) || i.created, t: `Rechnung ${i.no}`, s: { paid: 'bezahlt', overdue: 'überfällig', open: 'offen' }[L.status(i)], a: i.total, doc: i.doc })),
+            ...r.invoices.flatMap(i => (i.reminders || []).map(m => ({ at: m.at, t: `${L.LEVEL[m.level] || 'Mahnung'} ${i.no}`, s: m.how === 'smtp' ? 'gesendet' : 'erstellt', a: null, doc: m.doc }))),
+            ...r.invoices.filter(i => i.paid).map(i => ({ at: i.paid, t: `Zahlung ${i.no}`, s: 'eingegangen', a: i.total, plus: true }))].sort((a, b) => b.at - a.at);
+          body.innerHTML = `<h2>${esc(r.c.name)}</h2>${r.c.email || r.c.note ? `<p class="lead">${esc([r.c.email, r.c.note].filter(Boolean).join(' · '))}</p>` : ''}
+            <div class="ldtiles four"><div><b>${F.eur(r.net)}</b><small>berechnet${r.invoices.some(i => +i.tax) ? ' (netto)' : ''}</small></div><div${r.open ? ' class="hl"' : ''}><b>${F.eur(r.open)}</b><small>noch offen</small></div><div><b>${fmtHrs(r.hours)}</b><small>gearbeitet</small></div><div><b>${r.rate != null ? F.eur(r.rate) : '–'}</b><small>${r.rate != null ? 'pro Stunde verdient' : 'pro Stunde: Zeiten fehlen'}</small></div></div>
+            ${r.rate != null ? `<p class="note">Aus ${r.rated} ${r.rated === 1 ? 'Rechnung' : 'Rechnungen'} mit ${fmtHrs(r.ratedHours)}, vor Steuern und ohne Ausgaben.${r.unpaidRated ? ` ${r.unpaidRated === 1 ? 'Eine davon ist' : `${r.unpaidRated} davon sind`} noch nicht bezahlt.` : ''}${r.unrated ? ` ${r.unrated} ${r.unrated === 1 ? 'Rechnung zählt' : 'Rechnungen zählen'} nicht mit, weil keine Stunden erfasst sind.` : ''}${r.looseHours ? ` ${fmtHrs(r.looseHours)} gehören noch zu keiner Rechnung.` : ''}</p>` : ''}
+            ${r.projects.length ? `<h3 class="lh">Projekte und Tätigkeiten</h3><div class="ldtab"><table><thead><tr><th>Projekt</th><th class="r">Stunden</th><th>Rechnungen</th><th class="r">Betrag</th><th class="r">pro Stunde</th><th></th></tr></thead><tbody>${r.projects.map((p, i) => `<tr><td><b>${esc(p.name)}</b></td><td class="r">${fmtHrs(p.hours)}</td><td>${p.invoices.map(esc).join(', ') || '–'}</td><td class="r">${p.invoices.length ? F.eur(p.net) : '–'}</td><td class="r">${p.rate != null ? F.eur(p.rate) : '–'}</td><td class="ldact">${p.open.length && r.invoices.length ? `<button class="btn sm ghost" data-p="assign" data-i="${i}" title="Zum Beispiel bei Festpreisen: Stunden zählen zu einer vorhandenen Rechnung">${fmtHrs(p.openHours)} zuordnen</button>` : p.open.length ? '<span class="st">offen</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">Noch keine Zeiten für diesen Kunden. Starte die Uhr unter „Zeiten“, dann siehst du hier, was die Stunde wirklich gebracht hat.</p>`}
+            ${feed.length ? `<h3 class="lh">Verlauf</h3><div class="ldtab"><table><tbody>${feed.map(x => `<tr><td>${F.de(x.at)}</td><td>${x.doc && V.byId.get(x.doc) ? `<button class="linkbtn" data-p="doc" data-id="${x.doc}">${esc(x.t)}</button>` : esc(x.t)}</td><td><span class="st${x.s === 'überfällig' ? ' bad' : x.s === 'bezahlt' || x.plus ? ' ok' : ''}">${x.s}</span></td><td class="r">${x.a != null ? (x.plus ? '+ ' : '') + F.eur(x.a) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+        };
+        render();
+        d.addEventListener('click', async e => {
+          const b = e.target.closest('[data-p]'); if (!b) return; const k = b.dataset.p;
+          if (k === 'x') close();
+          else if (k === 'back') { close(); ledgerDialog('cust'); }
+          else if (k === 'doc') { close(); openDoc(b.dataset.id); }
+          else if (k === 'assign') { const r = L.project(cid), p = r.projects[+b.dataset.i], q = b.getBoundingClientRect(), no = await showMenu([{ head: 'Stunden gehören zu …' }, ...r.invoices.slice(0, 12).map(i => ({ k: i.no, i: 'euro', l: `${i.no} · ${F.eur(i.total)}` }))], q.right - 230, q.bottom + 4); if (!no) return; L.times.markBilled(p.open, no); render(); }
+        });
+      },
+    });
+  }
+  /* ---------- Belegeingang (2.4) ----------
+   * Lieferantenrechnungen kommen über einen Bibliotheksordner „Belegeingang“, einen Ordner auf dem Rechner oder (Desktop-App)
+   * ein Mail-Postfach herein, werden auf dem Gerät gelesen, benannt und nach „Belege/Jahr“ sortiert.
+   * Der erkannte Beleg hängt am Dokument (item.receipt). In EÜR und Steuer zählt er erst, wenn er bestätigt ist. */
+  const INKEY = 'pdfwb.inbox';
+  const inCfg = () => { try { return { root: '', seen: {}, mail: null, ...JSON.parse(lsGet(INKEY) || '{}') }; } catch (e) { return { root: '', seen: {}, mail: null }; } };
+  const inSet = p => { const c = { ...inCfg(), ...p }; lsSet(INKEY, JSON.stringify(c)); return c; };
+  const RCATS = ['Büromaterial', 'Hardware', 'Software und Dienste', 'Telefon und Internet', 'Fahrtkosten', 'Reisekosten', 'Bewirtung', 'Porto', 'Fortbildung und Bücher', 'Werbung', 'Lebensmittel und Drogerie', 'Miete und Nebenkosten', 'Versicherung', 'Sonstiges'];
+  const INNAME = 'Belegeingang';
+  const folderBy = (name, parent = null) => folders().find(f => f.name === name && (f.parent || null) === parent && alive(f));
+  async function ensureFolder(name, parent = null, extra = {}) { const f = folderBy(name, parent); if (f) return f.id; const n = await ST.createFolder({ name, parent, ...extra }); V.items.push(n); V.byId.set(n.id, n); return n.id; }
+  const inboxFolder = () => ensureFolder(INNAME, null, { icon: 'folder', color: '#c27a00' });
+  const itemReceipts = () => V.items.filter(i => i.kind === 'doc' && i.receipt && alive(i)).map(i => ({ ...i.receipt, item: i.id, docId: i.id, doc: i.name }));
+  function inboxStrip() {
+    if (V.q || V.selecting || V.view.kind !== 'folder' || V.view.id) return '';
+    const n = itemReceipts().filter(r => r.check).length; if (!n) return '';
+    return `<div class="unistrip" style="--mc:#c27a00">${ico('file')}<span><b>${n} ${n === 1 ? 'neuer Beleg' : 'neue Belege'}</b> erkannt und einsortiert, bitte kurz prüfen</span><button class="btn sm" data-uni="inbox">Prüfen</button></div>`;
+  }
+  async function sha(bytes) { const h = await crypto.subtle.digest('SHA-256', bytes); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  /* Beleg lesen: eingebettete E-Rechnung ist am genauesten, dann Text, bei Scans Texterkennung auf dem Gerät */
+  async function readReceipt(bytes) {
+    await window.WBLazy.ready; if (!window.WBScan) await window.WBLazy.load('js/scan.js');
+    const P = (window.WBTemplates && WBTemplates.profile()) || {}, own = [P.company, P.name].filter(Boolean);
+    const pdf = await PDFJS.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+    try {
+      const x = window.WBEInvoice ? await WBEInvoice.fromPdf(pdf) : null;
+      if (x) try { const m = WBEInvoice.parse(x.xml), tx = (m.taxes || [])[0]; return { merchant: (m.seller && m.seller.name) || '', date: m.date ? window.WBLedger.fmt.de(m.date) : '', total: m.gross || m.payable || null, vat: m.tax || 0, vatRate: tx ? tx.rate : null, no: m.no || '', pay: 'Überweisung', cat: WBScan.invoice((m.seller && m.seller.name) + '\n' + (m.lines || []).map(l => l.name).join('\n')).cat, via: 'E-Rechnung' }; } catch (e) { /* weiter mit dem Text */ }
+      let { text } = await WBBatch.textOf(bytes, 3), via = 'Text';
+      if (text.replace(/\s/g, '').length < 30 && window.WBTools) {
+        const pg = await pdf.getPage(1), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1800 / Math.max(v0.width, v0.height) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: cx, viewport: vp }).promise;
+        try { text = (await Promise.race([WBTools.recognizeImage(c, 'deu'), new Promise((r, j) => setTimeout(() => j(new Error('Zeitüberschreitung')), 90000))])).text; via = 'Texterkennung'; } catch (e) { text = ''; via = 'nicht lesbar'; }
+      }
+      return { ...WBScan.invoice(text, own), via };
+    } finally { pdf.destroy(); }
+  }
+  /* ein Dokument aus dem Eingang verarbeiten */
+  async function receiptIntake(it, from) {
+    const bytes = (await ST.loadDoc(it.id)).sources[0].bytes, F = window.WBLedger.fmt; let r;
+    try { r = await readReceipt(bytes); } catch (e) { console.warn('Beleg', it.name, e); r = { merchant: '', date: '', total: null, cat: 'Sonstiges', via: 'nicht lesbar' }; }
+    const dup = itemReceipts().find(x => x.item !== it.id && ((r.no && x.no === r.no && x.merchant === r.merchant) || (r.total != null && x.total === r.total && x.date === r.date && x.merchant === r.merchant && r.date)));
+    const d = F.pDate(r.date || '') || new Date(it.createdAt || Date.now()), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const base = await ensureFolder('Belege', null, { icon: 'folder', color: '#1f9d55' }), folder = await ensureFolder(String(d.getFullYear()), base, { color: '#1f9d55' });
+    const name = r.merchant || r.total != null ? [iso, r.merchant, r.total != null ? F.eur(r.total).replace(/\s€/, ' EUR') : ''].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-') : it.name;
+    await ST.update(it.id, { name, folder, receipt: { merchant: r.merchant || '', date: r.date || '', total: r.total, vat: r.vat == null ? null : r.vat, vatRate: r.vatRate == null ? null : r.vatRate, no: r.no || '', pay: r.pay || '', cat: r.cat || 'Sonstiges', via: r.via, from, file: it.name, check: true, dup: !!dup, hash: await sha(bytes), at: Date.now() } });
+  }
+  async function takeReceipt(bytes, name, from) {
+    const h = await sha(bytes); if (itemReceipts().some(r => r.hash === h)) return 0; // dieselbe Datei war schon da
+    const it = await importBytes(bytes, name, null); await receiptIntake(it, from); V.items = await ST.all(); V.byId = new Map(V.items.map(i => [i.id, i])); return 1;
+  }
+  let inBusy = false, inErr = '';
+  async function inboxTick(manual) {
+    if (inBusy || !window.WBLedger) return 0; inBusy = true; let n = 0; inErr = '';
+    try {
+      const c = inCfg();
+      // 1. Bibliotheksordner (auch per Teilen, Handy oder Sync gefüllt)
+      const f = folderBy(INNAME); if (f) for (const it of childrenOf(f.id).filter(i => i.kind === 'doc' && !i.missing && !i.receipt)) { await receiptIntake(it, 'Ordner'); n++; }
+      // 2. Ordner auf dem Rechner
+      if (c.root && DESK && DESK.fsOp) {
+        const l = await DESK.fsOp({ op: 'list', root: c.root, rel: [] }), seen = { ...c.seen };
+        for (const x of l.entries.filter(x => !x.dir && /\.pdf$/i.test(x.name) && seen[x.name] !== x.mtime && Date.now() - x.mtime > 4000)) {
+          try { const r = await DESK.fsOp({ op: 'read', root: c.root, rel: [x.name] }); n += await takeReceipt(new Uint8Array(r.bytes), x.name, 'Rechner'); } catch (e) { console.warn('Belegeingang', x.name, e); }
+          seen[x.name] = x.mtime; inSet({ seen });
+        }
+      }
+      // 3. Mail-Postfach (nur lesend), höchstens alle 10 Minuten
+      if (c.mail && c.mail.on && DESK && DESK.mail && (manual || Date.now() - (c.mail.at || 0) > 6e5)) {
+        const r = await DESK.mail({ op: 'imap-fetch', box: c.mail.box, last: c.mail.last || null, validity: c.mail.validity || null, all: !!c.mail.all });
+        for (const m of r.files) { try { n += await takeReceipt(new Uint8Array(m.bytes), m.name, `Mail von ${m.from}`); } catch (e) { console.warn('Mail-Beleg', m.name, e); } }
+        inSet({ mail: { ...inCfg().mail, last: r.last, validity: r.validity, at: Date.now() } });
+      }
+    } catch (e) { inErr = e.message || String(e); console.warn('Belegeingang', e); } finally { inBusy = false; }
+    if (n) { await refresh(); toast(`${n} ${n === 1 ? 'Beleg' : 'Belege'} erkannt und einsortiert`); }
+    return n;
+  }
+  function inboxStart() { setTimeout(inboxTick, 3500); setInterval(inboxTick, 60000); }
+  async function imapDialog() {
+    const c = (await DESK.mail({ op: 'imap-config' }).catch(() => null)) || {}, m = inCfg().mail || {};
+    await dialog(`<h2>Postfach für Belege</h2><p class="lead">Die App liest neue Mails nur, sie löscht und verschiebt nichts. Rechnungen im PDF-Anhang landen im Belegeingang. Am saubersten ist eine eigene Adresse oder ein Ordner, in den ein Filter deine Rechnungen legt.</p>
+      <form><div class="frow"><label class="fld"><span>IMAP-Server</span><input class="field" name="host" value="${esc(c.host || '')}" placeholder="imap.gmx.net" required></label><label class="fld" style="max-width:110px"><span>Port</span><input class="field" name="port" value="${esc(String(c.port || 993))}" inputmode="numeric"></label></div>
+      <div class="frow"><label class="fld"><span>Benutzer</span><input class="field" name="user" value="${esc(c.user || '')}" autocomplete="username" required></label><label class="fld"><span>Passwort (am besten App-Passwort)</span><input class="field" name="pass" type="password" placeholder="${c.hasPass ? '(gespeichert)' : ''}" autocomplete="new-password"></label></div>
+      <label class="fld"><span>Mail-Ordner</span><input class="field" name="box" value="${esc(m.box || 'INBOX')}" list="imBoxes"><datalist id="imBoxes"></datalist></label>
+      <label class="chkrow"><input type="checkbox" name="all" ${m.all ? 'checked' : ''}> Jeden PDF-Anhang übernehmen (sonst nur, wenn Betreff oder Dateiname nach Rechnung klingt)</label>
+      <p class="note">Das Passwort liegt verschlüsselt auf diesem Rechner. Beim ersten Abruf werden die letzten 30 Tage geprüft.</p>
+      <div class="acts">${c.host ? '<button type="button" class="btn ghost" data-s="del">Trennen</button>' : ''}<button type="button" class="btn" data-s="test">Testen</button><button class="btn primary">Speichern</button></div></form>`, {
+      wide: true,
+      onOpen: (d, close) => {
+        const val = () => { const f = new FormData(d.querySelector('form')); return { host: String(f.get('host')).trim(), port: +f.get('port') || 993, user: String(f.get('user')).trim(), pass: String(f.get('pass')), box: String(f.get('box')).trim() || 'INBOX', all: !!f.get('all') }; };
+        d.querySelector('form').onsubmit = async e => { e.preventDefault(); const v = val(); try { await DESK.mail({ op: 'imap-save', ...v }); const same = m.box === v.box && c.user === v.user && c.host === v.host; inSet({ mail: { ...(same ? m : {}), box: v.box, all: v.all, on: true, at: 0 } }); toast('Postfach verbunden, Belege werden abgerufen'); close(); inboxTick(true); } catch (er) { toast(er.message || String(er)); } };
+        d.addEventListener('click', async e => {
+          const b = e.target.closest('[data-s]'); if (!b) return;
+          if (b.dataset.s === 'del') { await DESK.mail({ op: 'imap-save', host: '' }); inSet({ mail: null }); toast('Postfach getrennt'); close(); return; }
+          b.disabled = true; b.textContent = 'Prüfe …';
+          try { const r = await DESK.mail({ op: 'imap-test', ...val() }); d.querySelector('#imBoxes').innerHTML = r.boxes.map(x => `<option value="${esc(x)}">`).join(''); toast(`Verbindung klappt ✓ · ${r.boxes.length} Mail-Ordner zur Auswahl`); } catch (er) { toast('Fehler: ' + (er.message || er)); }
+          b.disabled = false; b.textContent = 'Testen';
+        });
+      },
+    });
+  }
+  /* Tab „Belege“ im Rechnungsbuch */
+  async function receiptsTab(body, year) {
+    const F = window.WBLedger.fmt, c = inCfg(), num = n => (n == null || n === '' ? '' : (+n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const all = [...itemReceipts(), ...(await allReceipts(true)).filter(r => !r.item)], y = r => (F.pDate(r.date || '') || new Date(r.at || 0)).getFullYear();
+    const list = all.filter(r => y(r) === year || r.check).sort((a, b) => (b.check || 0) - (a.check || 0) || (+F.pDate(b.date || '') || 0) - (+F.pDate(a.date || '') || 0)), ok = list.filter(r => !r.check && !r.dup), neu = list.filter(r => r.check);
+    if (!body.isConnected) return;
+    body.innerHTML = `<div class="ldtiles"><div><b>${F.eur(ok.reduce((s, r) => s + (+r.total || 0), 0))}</b><small>Ausgaben ${year} (${ok.length} Belege)</small></div><div${neu.length ? ' class="hl"' : ''}><b>${neu.length}</b><small>zu prüfen</small></div><div><b>${esc((Object.entries(ok.reduce((o, r) => { o[r.cat || 'Sonstiges'] = (o[r.cat || 'Sonstiges'] || 0) + (+r.total || 0); return o; }, {})).sort((a, b) => b[1] - a[1])[0] || ['–'])[0])}</b><small>größter Posten</small></div></div>
+      <div class="unibar" style="margin-bottom:10px"><label class="btn primary" style="cursor:pointer">${ico('upload')}Belege hinzufügen<input type="file" accept="application/pdf,.pdf" multiple data-rfile hidden></label>${neu.length ? `<button class="btn" data-re="okall">Alle ${neu.length} bestätigen</button>` : ''}<span style="flex:1"></span><button class="btn ghost" data-re="setup">Automatischer Eingang${c.root || (c.mail && c.mail.on) ? ' ✓' : ' …'}</button></div>
+      ${inErr ? `<p class="note" style="color:var(--danger)">Letzter Abruf: ${esc(inErr)}</p>` : ''}
+      ${list.length ? `<div class="ldtab"><table><thead><tr><th>Datum</th><th>Händler</th><th>Kategorie</th><th class="r">Betrag €</th><th class="r">USt €</th><th></th></tr></thead><tbody>${list.map(r => r.item ? `<tr data-item="${r.item}" class="${r.check ? 'neu' : ''}${r.dup ? ' paid' : ''}"><td><input class="field in" data-r="date" value="${esc(r.date || '')}" placeholder="TT.MM.JJJJ" style="width:104px" aria-label="Datum"></td><td><input class="field in" data-r="merchant" value="${esc(r.merchant || '')}" placeholder="Händler" aria-label="Händler" style="width:100%"><small class="note bl" title="${esc(r.file || '')}">${r.dup ? '<b>doppelt?</b> zählt nicht · ' : ''}${esc([r.no && 'Nr. ' + r.no, r.from, r.via].filter(Boolean).join(' · '))}</small></td><td><select class="field in" data-r="cat" aria-label="Kategorie">${RCATS.map(k => `<option ${k === r.cat ? 'selected' : ''}>${k}</option>`).join('')}</select></td><td class="r"><input class="field in num" data-r="total" inputmode="decimal" value="${num(r.total)}" placeholder="fehlt" aria-label="Betrag"></td><td class="r"><input class="field in num" data-r="vat" inputmode="decimal" value="${num(r.vat)}" placeholder="–" aria-label="Umsatzsteuer"></td><td class="ldact">${r.check ? '<button class="btn sm primary" data-re="ok">Stimmt</button>' : ''}<button class="ibtn sm" data-re="more" aria-label="Mehr">${ico('more')}</button></td></tr>`
+        : `<tr><td>${esc(r.date || '')}</td><td>${esc(r.merchant || '')}<br><small class="note">${esc(r.doc)}</small></td><td>${esc(r.cat || '')}</td><td class="r">${num(r.total)}</td><td class="r">${num(r.vat)}</td><td class="ldact"><button class="btn sm ghost" data-re="open" data-id="${r.docId}">Öffnen</button></td></tr>`).join('')}</tbody></table></div><p class="note">Bestätigte Belege zählen in EÜR, Steuer und DATEV-Export. Die Erkennung läuft auf deinem Gerät und kann sich irren, deshalb bitte Datum und Betrag vergleichen.</p>`
+        : `<p class="note">Noch keine Belege für ${year}. Füge PDFs hinzu oder richte den automatischen Eingang ein.</p>`}`;
+  }
+  async function inboxSetup() {
+    const c = inCfg(), im = DESK && DESK.mail ? await DESK.mail({ op: 'imap-config' }).catch(() => null) : null;
+    await dialog(`<h2>Automatischer Belegeingang</h2><p class="lead">Rechnungen werden gelesen, benannt („2026-12-05 Hetzner 12,90 EUR“) und unter „Belege“ nach Jahr einsortiert.</p>
+      <div class="srow"><span class="t"><b>Ordner „${INNAME}“ in der Bibliothek</b><small>Alles, was du hier hineinlegst oder vom Handy teilst, wird verarbeitet.</small></span><button class="btn" data-i="lib">Öffnen</button></div>
+      ${DESK && DESK.fsOp ? `<div class="srow"><span class="t"><b>Ordner auf diesem Rechner</b><small>${c.root ? esc(c.root) : 'Neue PDFs aus einem Ordner übernehmen, z. B. vom Scanner'}</small></span>${c.root ? '<button class="btn ghost" data-i="noroot">Beenden</button> ' : ''}<button class="btn" data-i="root">${c.root ? 'Ändern' : 'Wählen …'}</button></div>` : ''}
+      ${DESK && DESK.mail ? `<div class="srow"><span class="t"><b>Mail-Postfach</b><small>${im && im.host && c.mail ? `${esc(im.user)} · ${esc(c.mail.box)}${c.mail.at ? ' · zuletzt ' + fmtDate(c.mail.at) : ''}` : 'PDF-Rechnungen aus neuen Mails holen (IMAP, nur lesend)'}</small></span>${im && im.host && c.mail ? '<button class="btn" data-i="now">Jetzt abrufen</button> ' : ''}<button class="btn" data-i="mail">${im && im.host ? 'Ändern' : 'Verbinden …'}</button></div>` : '<p class="note">Ein Mail-Postfach und Ordner auf dem Rechner lassen sich nur mit der Desktop-App (Windows, Mac) anbinden, der Browser darf das nicht.</p>'}
+      <div class="acts"><button class="btn primary" data-i="x">Fertig</button></div>`, {
+      wide: true, onOpen: (d, close) => d.addEventListener('click', async e => {
+        const b = e.target.closest('[data-i]'); if (!b) return; const k = b.dataset.i;
+        if (k === 'x') close();
+        else if (k === 'lib') { const id = await inboxFolder(); await refresh(); close(); $$('.scrim').forEach(s => s.remove()); go({ kind: 'folder', id }); }
+        else if (k === 'noroot') { inSet({ root: '', seen: {} }); close(); toast('Ordner wird nicht mehr überwacht'); }
+        else if (k === 'root') { const r = await DESK.folderPick(); if (!r || !r.path) return; inSet({ root: r.path, seen: {} }); close(); toast('Ordner verbunden'); inboxTick(true); }
+        else if (k === 'mail') { close(); imapDialog(); }
+        else if (k === 'now') { b.disabled = true; b.textContent = 'Rufe ab …'; const n = await inboxTick(true); b.disabled = false; b.textContent = 'Jetzt abrufen'; toast(inErr ? 'Abruf fehlgeschlagen: ' + inErr : n ? `${n} neue Belege` : 'Keine neuen Belege'); }
+      }),
+    });
   }
   /* ---------- Regeln: neue Dokumente automatisch verarbeiten ---------- */
   const RKEY = 'pdfwb.rules', WKEY = 'pdfwb.watch';
@@ -1928,6 +2355,13 @@
     m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
     const first = m.querySelector('button'); if (first) first.focus();
     return new Promise(res => {
+      // Pfeiltasten und Escape; am Fenster abgefangen, damit ein offener Dialog darunter offen bleibt
+      const key = e => {
+        if (!m.isConnected) { window.removeEventListener('keydown', key, true); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); window.removeEventListener('keydown', key, true); closeMenu(); res(null); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const b = $$('button', m), i = b.indexOf(document.activeElement); b[(i + (e.key === 'ArrowDown' ? 1 : b.length - 1)) % b.length].focus(); }
+      };
+      window.addEventListener('keydown', key, true);
       m.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeMenu(); res(b.dataset.k); };
       setTimeout(() => document.addEventListener('pointerdown', function h(e) { if (!m.contains(e.target)) { document.removeEventListener('pointerdown', h, true); closeMenu(); res(null); } }, true));
     });
@@ -2001,101 +2435,6 @@
       }),
     });
   }
-  /* ---------- Einstellungen: Darstellung, KI, Sync und Backup, App ---------- */
-  function setTheme(v) {
-    if (v === 'light' || v === 'dark') { document.documentElement.dataset.theme = v; lsSet('pdfwb.theme', v); }
-    else { delete document.documentElement.dataset.theme; try { localStorage.removeItem('pdfwb.theme'); } catch (e) { /* egal */ } }
-  }
-  setTheme(lsGet('pdfwb.theme'));
-  async function settingsDialog(tab = 'look') {
-    const AI = window.WBAI;
-    const tabs = [['look', 'Darstellung'], ...(AI ? [['ai', 'KI']] : []), ['backup', 'Sync und Backup'], ['app', 'App']];
-    const th = lsGet('pdfwb.theme') || '';
-    const sI = SY ? SY.info() : null, dI = GD ? GD.info() : null;
-    const ver = DESK && DESK.version ? await DESK.version().catch(() => '') : '';
-    await dialog(`<h2>Einstellungen</h2>
-      <div class="stabs2" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
-      <div data-p="look">
-        <div class="fld"><span>Farbschema</span></div>
-        <div class="thm">${[['', 'Wie das System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-th="${k}" aria-pressed="${k === th}">${l}</button>`).join('')}</div>
-        <label class="fld"><span>Größe der Cover</span><input type="range" id="stTile" min="110" max="280" step="10" value="${tileSize()}" style="accent-color:var(--accent)"></label>
-        <label class="chkrow"><input type="checkbox" id="stOcrAuto" ${lsGet('pdfwb.ocr.auto') !== '0' ? 'checked' : ''}> Scans beim Importieren automatisch durchsuchbar machen (im Hintergrund)</label>
-        <label class="fld"><span>Sprache</span><select class="field notranslate" id="stLang"><option value="de">Deutsch</option><option value="en" ${window.WBI18n && WBI18n.lang === 'en' ? 'selected' : ''}>English (beta, teilweise)</option></select></label>
-        <label class="fld"><span>Ansicht</span><select class="field" id="stLayout"><option value="grid"${V.layout === 'grid' ? ' selected' : ''}>Kacheln</option><option value="list"${V.layout === 'list' ? ' selected' : ''}>Liste</option></select></label>
-      </div>
-      ${AI ? `<div data-p="ai" hidden><p class="lead" style="margin-top:0">Der KI-Assistent im Editor fasst zusammen, beantwortet Fragen zum PDF, erstellt Lernkarten und liest Handschrift.</p><div id="stAI"></div></div>` : ''}
-      <div data-p="backup" hidden>
-        <div class="srow"><span class="t"><b>Geräte synchronisieren</b><small>${sI && sI.user ? esc(sI.user.email) + ' · ' + esc((sI.modes || {})[sI.mode] || '') : 'Nicht angemeldet'}</small></span><button type="button" class="btn" data-go="sync">Öffnen</button></div>
-        <div class="srow"><span class="t"><b>Automatische Regeln</b><small>${rulesGet().filter(r => r.on).length} aktiv${DESK && DESK.fsOp ? ' · Ordner überwachen' : ''}</small></span><button type="button" class="btn" data-go="rules">Öffnen</button></div>
-        <div class="srow"><span class="t"><b>Cloud-Dienste</b><small>${esc(cloudSummary().sub)}</small></span><button type="button" class="btn" data-go="cloud">Öffnen</button></div>
-      </div>
-      <div data-p="app" hidden>
-        <div class="srow"><span class="t"><b>PDF Werkbank${ver ? ' ' + esc(ver) : ''}</b><small>${DESK ? 'Desktop-App · aktualisiert sich selbst' : 'Webseite · lädt neue Versionen automatisch'}</small></span><button type="button" class="btn" data-go="update">Nach Updates suchen</button></div>
-        ${!DESK && !standalone() ? `<div class="srow"><span class="t"><b>Als App installieren</b><small>Vollbild, eigenes Symbol, offline</small></span><button type="button" class="btn" data-go="install">Anleitung</button></div>` : ''}
-        ${DESK && DESK.defaultPdf ? `<div class="srow"><span class="t"><b>Standard-Programm für PDFs</b><small id="stDefState">wird geprüft …</small></span><button type="button" class="btn" data-go="default">Festlegen</button></div>` : ''}
-        ${DESK && DESK.settings ? `<label class="fld"><span>Doppelklick auf eine PDF im Explorer/Finder</span><select class="field" id="stOpenMode"><option value="edit">Direkt öffnen und in der Datei speichern (wie Acrobat)</option><option value="library">In die Bibliothek importieren</option></select></label>` : ''}
-        <div class="srow"><span class="t"><b>Fehlerprotokoll</b><small id="stDiag">${window.WBDiag ? WBDiag.count() + ' Einträge' : ''}</small></span>${DESK && DESK.showPath ? '<button type="button" class="btn" data-go="logs">Ordner</button> ' : ''}<button type="button" class="btn" data-go="diag">Kopieren</button> <button type="button" class="btn" data-go="report">Problem melden</button></div>
-        ${DESK && DESK.showPath ? `<div class="srow"><span class="t"><b>Sicherheitskopien</b><small>Vor dem ersten Überschreiben einer Datei legt die App eine Kopie des Originals an (die letzten 30).</small></span><button type="button" class="btn" data-go="backups">Ordner öffnen</button></div>` : ''}
-        <div class="srow"><span class="t"><b>Tastenkürzel</b><small>Strg/⌘ K öffnet die Befehlssuche, im Editor zeigt „?“ alle Kürzel</small></span></div>
-      </div>
-      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, {
-      wide: true,
-      onOpen: (d, close) => {
-        const show = t => { $$('[data-t]', d).forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); $$('[data-p]', d).forEach(p => { p.hidden = p.dataset.p !== t; }); };
-        show(tab);
-        if (AI) AI.renderSetup(d.querySelector('#stAI'), { onChange: renderAIState });
-        const sl = d.querySelector('#stLang'); if (sl && window.WBI18n) sl.onchange = () => WBI18n.set(sl.value);
-        const oa = d.querySelector('#stOcrAuto'); if (oa) oa.onchange = () => lsSet('pdfwb.ocr.auto', oa.checked ? '1' : '0');
-        d.addEventListener('click', e => {
-          const t = e.target.closest('[data-t]'); if (t) { show(t.dataset.t); return; }
-          const h = e.target.closest('[data-th]'); if (h) { setTheme(h.dataset.th); $$('[data-th]', d).forEach(x => x.setAttribute('aria-pressed', String(x === h))); return; }
-          const g = e.target.closest('[data-go]');
-          if (g && g.dataset.go === 'default') { makeDefaultPdf(d); return; }
-          if (g && g.dataset.go === 'report') { close(); if (window.WBReport) WBReport.open(); return; }
-          if (g && g.dataset.go === 'diag') { WBDiag.report().then(t => navigator.clipboard.writeText(t)).then(() => toast('Fehlerprotokoll kopiert'), () => toast('Kopieren nicht möglich')); return; }
-          if (g && (g.dataset.go === 'logs' || g.dataset.go === 'backups')) { DESK.showPath(g.dataset.go); return; }
-          if (g) { const k = g.dataset.go; close(); if (k === 'sync') syncDialog(); else if (k === 'drive') driveDialog(); else if (k === 'cloud') cloudHub(); else if (k === 'install') installDialog(); else if (k === 'rules') rulesDialog(); else if (k === 'update' && window.WBUpdate) WBUpdate.check(true); return; }
-          if (e.target.closest('[data-x]')) close();
-        });
-        d.querySelector('#stTile').oninput = e => setTile(+e.target.value);
-        if (DESK && DESK.defaultPdf) DESK.defaultPdf(false).then(r => { const el = d.querySelector('#stDefState'); if (el) el.textContent = r.isDefault ? 'PDF Werkbank öffnet alle PDFs ✓' : r.unsupported ? 'auf diesem System nicht möglich' : 'Noch ein anderes Programm' + (r.current ? ' (' + r.current + ')' : ''); }).catch(() => {});
-        const om = d.querySelector('#stOpenMode');
-        if (om) { DESK.settings().then(st => { om.value = st.openMode || 'edit'; }); om.onchange = () => { DESK.settings({ openMode: om.value }); toast(om.value === 'edit' ? 'PDFs öffnen sich direkt zum Bearbeiten' : 'PDFs werden in die Bibliothek importiert'); }; }
-        if (window.WBDiag) WBDiag.storage().then(st => { const el = d.querySelector('#stDiag'); if (el && st) el.textContent = `${WBDiag.count()} Einträge · Speicher ${WBDiag.mb(st.usage)} von ${WBDiag.mb(st.quota)}`; });
-        d.querySelector('#stLayout').onchange = e => { V.layout = e.target.value; lsSet('pdfwb.lib.layout', V.layout); renderContent(); const vg = $('#vGrid'), vl = $('#vList'); if (vg) vg.setAttribute('aria-pressed', String(V.layout === 'grid')); if (vl) vl.setAttribute('aria-pressed', String(V.layout === 'list')); };
-      },
-    });
-  }
-  /* Standard-PDF-Programm (Desktop) */
-  async function makeDefaultPdf(d) {
-    try {
-      const r = await DESK.defaultPdf(true);
-      const el = d && d.querySelector('#stDefState');
-      if (r.done || r.isDefault) { toast('PDF Werkbank öffnet jetzt alle PDFs'); if (el) el.textContent = 'PDF Werkbank öffnet alle PDFs ✓'; DESK.settings({ askDefault: false }); return true; }
-      if (r.settingsOpened) toast('In den Windows-Einstellungen bei „.pdf“ PDF Werkbank auswählen');
-      else toast('Finder: Rechtsklick auf eine PDF › Informationen › Öffnen mit: PDF Werkbank › „Alle ändern …“');
-      return false;
-    } catch (e) { toast('Ging nicht: ' + (e.message || e)); return false; }
-  }
-  async function askDefaultPdf() {
-    if (!DESK || !DESK.defaultPdf || !DESK.settings) return;
-    const st = await DESK.settings(); if (!st.askDefault) return;
-    const r = await DESK.defaultPdf(false).catch(() => null); if (!r || r.isDefault || r.unsupported) return;
-    const bar = document.createElement('div'); bar.className = 'defbar';
-    bar.innerHTML = `<span>${ico('file')}<b>PDFs immer mit PDF Werkbank öffnen?</b> Doppelklick öffnet die Datei direkt, Speichern schreibt in dieselbe Datei.</span><button class="btn primary" data-d="1">Als Standard festlegen</button><button class="btn" data-d="0">Nicht mehr fragen</button>`;
-    document.body.appendChild(bar);
-    bar.onclick = async e => {
-      const b = e.target.closest('[data-d]'); if (!b) return;
-      if (b.dataset.d === '1') await makeDefaultPdf();
-      DESK.settings({ askDefault: false });
-      bar.remove();
-    };
-  }
-  function renderAIState() {
-    const el = $('#aiState'); if (!el || !window.WBAI) return;
-    const I = window.WBAI.info(); el.textContent = I.ready ? 'KI: ' + I.name : '';
-  }
-
   /* ---------- Fotos und Scans → neues Dokument ---------- */
   let photoMode = lsGet('pdfwb.photomode') || 'scan';
   async function photosDialog() {
@@ -2191,13 +2530,172 @@
     const n = await ST.emptyTrash(); await refresh(); toast(n + ' Element(e) gelöscht');
   }
 
+  /* ---------- Komplette Sicherung in einer Datei (2.4) und „Was ist neu“ ---------- */
+  const backupInfo = () => { const t = +lsGet('pdfwb.backup.at') || 0; return t ? 'Zuletzt ' + fmtDate(t) : 'Noch keine Sicherung erstellt'; };
+  async function backupDialog() {
+    await window.WBLazy.load('js/backup.js'); const B = window.WBBackup; if (!B) { toast('Die Sicherung konnte nicht geladen werden.'); return; }
+    const mode = await dialog(`<h2>Komplette Sicherung</h2><p class="lead">Bibliothek mit allen Markierungen, Lernkarten und Aufnahmen, dazu Studium, Rechnungen und Einstellungen – in einer Datei, mit deinem Passwort verschlüsselt.</p>
+      <div class="srow"><span class="t"><b>Sicherung erstellen</b><small>${esc(backupInfo())}</small></span><button class="btn primary" data-x="make">Erstellen …</button></div>
+      <div class="srow"><span class="t"><b>Sicherung einspielen</b><small>Auf diesem oder einem neuen Gerät. Neuere Dokumente bleiben erhalten.</small></span><button class="btn" data-x="load">Datei wählen …</button></div>
+      <p class="note">Nicht enthalten: KI-Schlüssel, Cloud- und Mail-Zugänge und dein Signatur-Zertifikat. Diese richtest du auf dem neuen Gerät neu ein.</p>
+      <div class="acts"><button class="btn" data-x="">Schließen</button></div>`, { wide: true, onOpen: (d, close) => d.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) close(b.dataset.x || null); }) });
+    if (mode === 'make') backupMake(B); else if (mode === 'load') backupLoad(B);
+  }
+  const pwDialog = (title, lead, twice, ok) => dialog(`<h2>${title}</h2><p class="lead">${lead}</p><form><label class="fld"><span>Passwort</span><input class="field" name="a" type="password" autocomplete="${twice ? 'new-password' : 'current-password'}" required ${twice ? 'minlength="8"' : ''} autofocus></label>${twice ? '<label class="fld"><span>Passwort wiederholen</span><input class="field" name="b" type="password" autocomplete="new-password" required></label><p class="note"><b>Ohne dieses Passwort lässt sich die Sicherung nicht öffnen.</b> Es lässt sich nicht zurücksetzen.</p>' : ''}<p class="note" data-err style="color:var(--danger)"></p><div class="acts"><button type="button" class="btn" data-x>Abbrechen</button><button class="btn primary">${ok}</button></div></form>`, {
+    onOpen: (d, close) => { d.querySelector('[data-x]').onclick = () => close(null); d.querySelector('form').onsubmit = e => { e.preventDefault(); const f = e.target; if (twice && f.a.value !== f.b.value) { d.querySelector('[data-err]').textContent = 'Die Passwörter sind verschieden.'; return; } close(f.a.value); }; },
+  });
+  async function backupMake(B) {
+    const pw = await pwDialog('Passwort für die Sicherung', 'Mindestens 8 Zeichen, am besten aus deinem Passwort-Manager.', true, 'Sicherung erstellen'); if (!pw) return;
+    busy('Sicherung wird erstellt …');
+    try {
+      const blob = await B.create(pw, { onProgress: (n, all) => busy(`Sicherung wird erstellt … ${n} von ${all}`) }), i = blob.info, d = new Date();
+      const name = `PDF Werkbank ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.wbsicherung`;
+      busy(false);
+      if (DESK && DESK.saveFile && blob.size < 1.5e9) { const r = await DESK.saveFile(name, new Uint8Array(await blob.arrayBuffer())); if (!r || !r.path) return; }
+      else { const f = new File([blob], name, { type: blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPad|iPhone|Android/.test(navigator.userAgent)) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e.name === 'AbortError') return; throw e; } } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } }
+      lsSet('pdfwb.backup.at', String(Date.now()));
+      toast(`${i.docs} Dokumente gesichert (${fmtSize(blob.size)})${i.missing ? ` · ${i.missing} nur in der Cloud, nicht enthalten` : ''}`);
+    } catch (e) { busy(false); console.error(e); toast('Sicherung fehlgeschlagen: ' + (e.message || e)); }
+  }
+  function backupLoad(B) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.wbsicherung,application/octet-stream';
+    inp.onchange = async () => {
+      const file = inp.files[0]; if (!file) return;
+      const pw = await pwDialog('Sicherung öffnen', esc(file.name), false, 'Öffnen'); if (!pw) return;
+      busy('Sicherung wird geöffnet …'); let b; try { b = await B.open(file, pw); } catch (e) { busy(false); toast(e.message || String(e)); return; } busy(false);
+      const i = b.info, l = b.localData, mine = l.invoices || l.modules;
+      const go1 = await dialog(`<h2>Sicherung vom ${new Date(i.created).toLocaleDateString('de-DE')}</h2><p class="lead">${i.docs} Dokumente in ${i.folders} Ordnern, ${i.modules} Module, ${i.invoices} Rechnungen.</p>
+        <p class="note">Dokumente werden ergänzt. Ist eins auf diesem Gerät neuer, bleibt deine Fassung.</p>
+        <label class="chkrow"><input type="checkbox" id="bkS" ${mine ? '' : 'checked'}> Studium, Rechnungen, Kunden und Einstellungen aus der Sicherung übernehmen</label>
+        ${mine ? `<p class="note" style="color:var(--danger)">Achtung: Hier sind schon ${[l.modules && `${l.modules} Module`, l.invoices && `${l.invoices} Rechnungen`].filter(Boolean).join(' und ')} gespeichert. Mit dem Häkchen werden sie ersetzt.</p>` : ''}
+        <div class="acts"><button class="btn" data-x="0">Abbrechen</button><button class="btn primary" data-x="1">Einspielen</button></div>`, { onOpen: (d, close) => d.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) close(x.dataset.x === '1' ? { s: d.querySelector('#bkS').checked } : null); }) });
+      if (!go1) return;
+      busy('Sicherung wird geprüft …');
+      try {
+        const r = await b.restore({ settings: go1.s, onProgress: (n, all) => busy(`Wird eingespielt … ${n} von ${all}`) }); busy(false); await refresh();
+        await dialog(`<h2>Eingespielt</h2><p class="lead">${r.docs} Dokumente und ${r.folders} Ordner übernommen${r.kept ? `, ${r.kept} waren hier schon gleich oder neuer` : ''}.${r.settings ? ' Studium, Rechnungen und Einstellungen sind übernommen.' : ''}</p><div class="acts"><button class="btn primary" data-x>Fertig</button></div>`, { onOpen: (d, close) => { d.querySelector('[data-x]').onclick = () => close(); } });
+        if (r.settings) location.reload(); else if (SY && SY.ready()) SY.schedule();
+      } catch (e) { busy(false); console.error(e); toast('Einspielen fehlgeschlagen: ' + (e.message || e)); await refresh(); }
+    };
+    inp.click();
+  }
+  function newsDialog() {
+    lsSet('pdfwb.news', window.WB_VERSION);
+    return dialog(`<h2>Neu in Version ${esc(String(window.WB_VERSION).replace(/\.0$/, ''))}</h2><dl class="news">${(window.WB_NEWS || []).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div class="acts"><button class="btn primary" data-x>Alles klar</button></div>`, { wide: true, onOpen: (d, close) => { d.querySelector('[data-x]').onclick = () => close(); } });
+  }
+  /* nach einem Update einmal auf die Neuerungen hinweisen (nicht beim allerersten Start) */
+  function newsHint() {
+    const v = window.WB_VERSION, was = lsGet('pdfwb.news'); if (!v || was === v) return;
+    if (!was && !V.items.length) { lsSet('pdfwb.news', v); return; }
+    lsSet('pdfwb.news', v); toastAct(`Aktualisiert auf Version ${v.replace(/\.0$/, '')}`, 'Was ist neu?', newsDialog);
+  }
+  /* ---------- Einstellungen: Darstellung, KI, Sync und Backup, App ---------- */
+  function setTheme(v) {
+    if (v === 'light' || v === 'dark') { document.documentElement.dataset.theme = v; lsSet('pdfwb.theme', v); }
+    else { delete document.documentElement.dataset.theme; try { localStorage.removeItem('pdfwb.theme'); } catch (e) { /* egal */ } }
+  }
+  setTheme(lsGet('pdfwb.theme'));
+  async function settingsDialog(tab = 'look') {
+    const AI = window.WBAI;
+    const tabs = [['look', 'Darstellung'], ...(AI ? [['ai', 'KI']] : []), ['backup', 'Sync und Backup'], ['app', 'App']];
+    const th = lsGet('pdfwb.theme') || '';
+    const sI = SY ? SY.info() : null, dI = GD ? GD.info() : null;
+    const ver = DESK && DESK.version ? await DESK.version().catch(() => '') : '';
+    await dialog(`<h2>Einstellungen</h2>
+      <div class="stabs2" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
+      <div data-p="look">
+        <div class="fld"><span>Farbschema</span></div>
+        <div class="thm">${[['', 'Wie das System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button type="button" data-th="${k}" aria-pressed="${k === th}">${l}</button>`).join('')}</div>
+        <label class="fld"><span>Größe der Cover</span><input type="range" id="stTile" min="110" max="280" step="10" value="${tileSize()}" style="accent-color:var(--accent)"></label>
+        <label class="chkrow"><input type="checkbox" id="stOcrAuto" ${lsGet('pdfwb.ocr.auto') !== '0' ? 'checked' : ''}> Scans beim Importieren automatisch durchsuchbar machen (im Hintergrund)</label>
+        <label class="fld"><span>Sprache</span><select class="field notranslate" id="stLang"><option value="de">Deutsch</option><option value="en" ${window.WBI18n && WBI18n.lang === 'en' ? 'selected' : ''}>English (beta, teilweise)</option></select></label>
+        <label class="fld"><span>Ansicht</span><select class="field" id="stLayout"><option value="grid"${V.layout === 'grid' ? ' selected' : ''}>Kacheln</option><option value="list"${V.layout === 'list' ? ' selected' : ''}>Liste</option></select></label>
+      </div>
+      ${AI ? `<div data-p="ai" hidden><p class="lead" style="margin-top:0">Der KI-Assistent im Editor fasst zusammen, beantwortet Fragen zum PDF, erstellt Lernkarten und liest Handschrift.</p><div id="stAI"></div></div>` : ''}
+      <div data-p="backup" hidden>
+        <div class="srow"><span class="t"><b>Komplette Sicherung</b><small>Alles in einer verschlüsselten Datei · ${esc(backupInfo())}</small></span><button type="button" class="btn" data-go="full">Öffnen</button></div>
+        <div class="srow"><span class="t"><b>Geräte synchronisieren</b><small>${sI && sI.user ? esc(sI.user.email) + ' · ' + esc((sI.modes || {})[sI.mode] || '') : 'Nicht angemeldet'}</small></span><button type="button" class="btn" data-go="sync">Öffnen</button></div>
+        <div class="srow"><span class="t"><b>Automatische Regeln</b><small>${rulesGet().filter(r => r.on).length} aktiv${DESK && DESK.fsOp ? ' · Ordner überwachen' : ''}</small></span><button type="button" class="btn" data-go="rules">Öffnen</button></div>
+        <div class="srow"><span class="t"><b>Cloud-Dienste</b><small>${esc(cloudSummary().sub)}</small></span><button type="button" class="btn" data-go="cloud">Öffnen</button></div>
+      </div>
+      <div data-p="app" hidden>
+        <div class="srow"><span class="t"><b>PDF Werkbank ${esc(ver || window.WB_VERSION || '')}</b><small>${DESK ? 'Desktop-App · aktualisiert sich selbst' : 'Webseite · meldet neue Versionen von selbst'}</small></span><button type="button" class="btn ghost" data-go="news">Was ist neu</button> <button type="button" class="btn" data-go="update">Nach Updates suchen</button></div>
+        ${!DESK && !standalone() ? `<div class="srow"><span class="t"><b>Als App installieren</b><small>Vollbild, eigenes Symbol, offline</small></span><button type="button" class="btn" data-go="install">Anleitung</button></div>` : ''}
+        ${DESK && DESK.defaultPdf ? `<div class="srow"><span class="t"><b>Standard-Programm für PDFs</b><small id="stDefState">wird geprüft …</small></span><button type="button" class="btn" data-go="default">Festlegen</button></div>` : ''}
+        ${DESK && DESK.settings ? `<label class="fld"><span>Doppelklick auf eine PDF im Explorer/Finder</span><select class="field" id="stOpenMode"><option value="edit">Direkt öffnen und in der Datei speichern (wie Acrobat)</option><option value="library">In die Bibliothek importieren</option></select></label>` : ''}
+        <div class="srow"><span class="t"><b>Fehlerprotokoll</b><small id="stDiag">${window.WBDiag ? WBDiag.count() + ' Einträge' : ''}</small></span>${DESK && DESK.showPath ? '<button type="button" class="btn" data-go="logs">Ordner</button> ' : ''}<button type="button" class="btn" data-go="diag">Kopieren</button> <button type="button" class="btn" data-go="report">Problem melden</button></div>
+        ${DESK && DESK.showPath ? `<div class="srow"><span class="t"><b>Sicherheitskopien</b><small>Vor dem ersten Überschreiben einer Datei legt die App eine Kopie des Originals an (die letzten 30).</small></span><button type="button" class="btn" data-go="backups">Ordner öffnen</button></div>` : ''}
+        <div class="srow"><span class="t"><b>Tastenkürzel</b><small>Strg/⌘ K öffnet die Befehlssuche, im Editor zeigt „?“ alle Kürzel</small></span></div>
+      </div>
+      <div class="acts"><button class="btn primary" data-x="0">Fertig</button></div>`, {
+      wide: true,
+      onOpen: (d, close) => {
+        const show = t => { $$('[data-t]', d).forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t))); $$('[data-p]', d).forEach(p => { p.hidden = p.dataset.p !== t; }); };
+        show(tab);
+        if (AI) AI.renderSetup(d.querySelector('#stAI'), { onChange: renderAIState });
+        const sl = d.querySelector('#stLang'); if (sl && window.WBI18n) sl.onchange = () => WBI18n.set(sl.value);
+        const oa = d.querySelector('#stOcrAuto'); if (oa) oa.onchange = () => lsSet('pdfwb.ocr.auto', oa.checked ? '1' : '0');
+        d.addEventListener('click', e => {
+          const t = e.target.closest('[data-t]'); if (t) { show(t.dataset.t); return; }
+          const h = e.target.closest('[data-th]'); if (h) { setTheme(h.dataset.th); $$('[data-th]', d).forEach(x => x.setAttribute('aria-pressed', String(x === h))); return; }
+          const g = e.target.closest('[data-go]');
+          if (g && g.dataset.go === 'default') { makeDefaultPdf(d); return; }
+          if (g && g.dataset.go === 'report') { close(); if (window.WBReport) WBReport.open(); return; }
+          if (g && g.dataset.go === 'diag') { WBDiag.report().then(t => navigator.clipboard.writeText(t)).then(() => toast('Fehlerprotokoll kopiert'), () => toast('Kopieren nicht möglich')); return; }
+          if (g && (g.dataset.go === 'logs' || g.dataset.go === 'backups')) { DESK.showPath(g.dataset.go); return; }
+          if (g) { const k = g.dataset.go; close(); if (k === 'sync') syncDialog(); else if (k === 'full') backupDialog(); else if (k === 'news') newsDialog(); else if (k === 'drive') driveDialog(); else if (k === 'cloud') cloudHub(); else if (k === 'install') installDialog(); else if (k === 'rules') rulesDialog(); else if (k === 'update' && window.WBUpdate) WBUpdate.check(true); return; }
+          if (e.target.closest('[data-x]')) close();
+        });
+        d.querySelector('#stTile').oninput = e => setTile(+e.target.value);
+        if (DESK && DESK.defaultPdf) DESK.defaultPdf(false).then(r => { const el = d.querySelector('#stDefState'); if (el) el.textContent = r.isDefault ? 'PDF Werkbank öffnet alle PDFs ✓' : r.unsupported ? 'auf diesem System nicht möglich' : 'Noch ein anderes Programm' + (r.current ? ' (' + r.current + ')' : ''); }).catch(() => {});
+        const om = d.querySelector('#stOpenMode');
+        if (om) { DESK.settings().then(st => { om.value = st.openMode || 'edit'; }); om.onchange = () => { DESK.settings({ openMode: om.value }); toast(om.value === 'edit' ? 'PDFs öffnen sich direkt zum Bearbeiten' : 'PDFs werden in die Bibliothek importiert'); }; }
+        if (window.WBDiag) WBDiag.storage().then(st => { const el = d.querySelector('#stDiag'); if (el && st) el.textContent = `${WBDiag.count()} Einträge · Speicher ${WBDiag.mb(st.usage)} von ${WBDiag.mb(st.quota)}`; });
+        d.querySelector('#stLayout').onchange = e => { V.layout = e.target.value; lsSet('pdfwb.lib.layout', V.layout); renderContent(); const vg = $('#vGrid'), vl = $('#vList'); if (vg) vg.setAttribute('aria-pressed', String(V.layout === 'grid')); if (vl) vl.setAttribute('aria-pressed', String(V.layout === 'list')); };
+      },
+    });
+  }
+  /* Standard-PDF-Programm (Desktop) */
+  async function makeDefaultPdf(d) {
+    try {
+      const r = await DESK.defaultPdf(true);
+      const el = d && d.querySelector('#stDefState');
+      if (r.done || r.isDefault) { toast('PDF Werkbank öffnet jetzt alle PDFs'); if (el) el.textContent = 'PDF Werkbank öffnet alle PDFs ✓'; DESK.settings({ askDefault: false }); return true; }
+      if (r.settingsOpened) toast('In den Windows-Einstellungen bei „.pdf“ PDF Werkbank auswählen');
+      else toast('Finder: Rechtsklick auf eine PDF › Informationen › Öffnen mit: PDF Werkbank › „Alle ändern …“');
+      return false;
+    } catch (e) { toast('Ging nicht: ' + (e.message || e)); return false; }
+  }
+  async function askDefaultPdf() {
+    if (!DESK || !DESK.defaultPdf || !DESK.settings) return;
+    const st = await DESK.settings(); if (!st.askDefault) return;
+    const r = await DESK.defaultPdf(false).catch(() => null); if (!r || r.isDefault || r.unsupported) return;
+    const bar = document.createElement('div'); bar.className = 'defbar';
+    bar.innerHTML = `<span>${ico('file')}<b>PDFs immer mit PDF Werkbank öffnen?</b> Doppelklick öffnet die Datei direkt, Speichern schreibt in dieselbe Datei.</span><button class="btn primary" data-d="1">Als Standard festlegen</button><button class="btn" data-d="0">Nicht mehr fragen</button>`;
+    document.body.appendChild(bar);
+    bar.onclick = async e => {
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      if (b.dataset.d === '1') await makeDefaultPdf();
+      DESK.settings({ askDefault: false });
+      bar.remove();
+    };
+  }
+  function renderAIState() {
+    const el = $('#aiState'); if (!el || !window.WBAI) return;
+    const I = window.WBAI.info(); el.textContent = I.ready ? 'KI: ' + I.name : '';
+  }
+
   /* ---------- Meldungen ---------- */
   function toast(msg, undoIds) {
     const t = document.createElement('div'); t.className = 'toast';
     t.innerHTML = esc(msg) + (undoIds ? ' <button class="btn ghost" style="height:26px;color:inherit;margin-left:8px;pointer-events:auto">Rückgängig</button>' : '');
     $('#toasts').appendChild(t);
     if (undoIds) t.querySelector('button').onclick = async () => { await ST.restore(undoIds); t.remove(); await refresh(); };
-    setTimeout(() => t.remove(), undoIds ? 6000 : 3200);
+    setTimeout(() => t.remove(), undoIds ? 6000 : Math.max(3200, Math.min(9000, msg.length * 60)));
+  }
+  function toastAct(msg, label, run) {
+    const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `${esc(msg)} <button class="btn ghost" style="height:26px;color:inherit;margin-left:8px;pointer-events:auto">${esc(label)}</button>`;
+    $('#toasts').appendChild(t); t.querySelector('button').onclick = () => { t.remove(); run(); }; setTimeout(() => t.remove(), 12000);
   }
   function busy(msg) {
     let b = $('#busy');
@@ -2359,9 +2857,13 @@
       A('Alle auswählen', () => { V.selecting = true; currentItems().forEach(i => V.sel.add(i.id)); renderContent(); }, 'Strg+A'),
       A(V.layout === 'grid' ? 'Als Liste anzeigen' : 'Als Kacheln anzeigen', () => (V.layout === 'grid' ? $('#vList') : $('#vGrid')).click(), '', 'ansicht'),
       A('In allen Dokumenten suchen', () => $('#search').focus(), 'Strg+F', 'volltext suche'),
+      ...(window.WBLedger ? [A('Mahnlauf', () => dunningDialog(), '', 'mahnung zahlungserinnerung überfällig rechnung'), A('Belege und Belegeingang', () => ledgerDialog('bel'), '', 'ausgaben quittung lieferant rechnung eingang mail postfach'), ...WBLedger.customers.list().map(c => A(`Kunde ${c.name}`, () => customerDialog(c.id), '', 'projekt übersicht stundenlohn'))] : []),
       A('Nach Updates suchen', () => { if (window.WBUpdate) WBUpdate.check(true); }, '', 'update version aktualisieren'),
       A('Studium: Module, Noten, Stundenplan', () => uniDialog(), '', 'uni semester modul note ects klausur prüfung stundenplan ics vorlesung'),
+      ...(UNI ? [A('Klausurphase: Countdown und schwache Themen', () => countdownDialog(), '', 'prüfung klausur countdown schwächen analyse lernen'), ...UNI.data().modules.filter(m => m.folder).map(m => A(`Formelsammlung ${m.name}`, () => formulaDialog(m), '', 'formeln blatt'))] : []),
       A('Einstellungen', () => settingsDialog(), '', 'optionen darstellung dunkel hell theme'),
+      A('Komplette Sicherung erstellen oder einspielen', backupDialog, '', 'backup sichern wiederherstellen umzug neues gerät'),
+      A('Was ist neu', newsDialog, '', 'version neuerungen'),
       A('Problem melden', () => window.WBReport && WBReport.open(), '', 'fehler bug bericht melden absturz hilfe support'),
       A('KI einrichten (ChatGPT, Claude)', () => settingsDialog('ai'), '', 'ki ai chatgpt claude openai schlüssel'),
       A('Dunkles Design', () => setTheme('dark'), '', 'theme nacht dunkel'), A('Helles Design', () => setTheme('light'), '', 'theme hell'),
@@ -2421,10 +2923,12 @@
     else setTimeout(recurringCheck, 1800);
     setTimeout(offerAnswers, 4000);
     if (p.get('view') === 'uni') setTimeout(() => uniDialog(), 300);
+    if (p.get('view') === 'countdown' && UNI) setTimeout(() => countdownDialog(), 300);
     if (p.get('gruppe') && UNI) setTimeout(() => joinGroup(p.get('gruppe')), 500);
     if (p.get('view') === 'ask') setTimeout(() => askLibrary(p.get('q') || ''), 300);
     if (p.get('new') || p.get('import') || p.get('view')) history.replaceState(null, '', 'library.html');
-    watchStart(false);
+    setTimeout(newsHint, 1500);
+    watchStart(false); inboxStart(); setTimeout(dunDaily, 3000); setInterval(dunDaily, 6 * 36e5);
     if (window.WBLedger) { const upd = () => { const n = window.WBLedger.list().filter(i => window.WBLedger.status(i) === 'overdue').length; if (n !== V.openInv) { V.openInv = n || ''; renderNav(); } }; upd(); window.WBLedger.onChange(upd); }
     inbox();
     setTimeout(updateDue, 2500); if (ST.onChange) ST.onChange(() => { clearTimeout(V.dueT); V.dueT = setTimeout(updateDue, 3000); });
